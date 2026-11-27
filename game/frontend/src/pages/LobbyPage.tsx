@@ -41,24 +41,31 @@ export default function LobbyPage() {
       return
     }
 
-    rejoinRoom(roomCode, identity.playerId, identity.token).then((result) => {
-      if (cancelled) return
-      if (!result.ok) {
-        setLoadState('error')
-        setError(result.error)
-        return
-      }
-      setRoom(result.snapshot)
-      setMyPlayerId(result.playerId)
-      setLoadState('ready')
-      if (result.snapshot.status === 'playing' && !hasNavigatedToGame.current) {
-        hasNavigatedToGame.current = true
-        navigate(`/game/${roomCode}`)
-      }
-    })
+    const join = () =>
+      rejoinRoom(roomCode, identity.playerId, identity.token).then((result) => {
+        if (cancelled) return
+        if (!result.ok) {
+          setLoadState('error')
+          setError(result.error)
+          return
+        }
+        setRoom(result.snapshot)
+        setMyPlayerId(result.playerId)
+        setLoadState('ready')
+        setError(null)
+        if (result.snapshot.status === 'playing' && !hasNavigatedToGame.current) {
+          hasNavigatedToGame.current = true
+          navigate(`/game/${roomCode}`)
+        }
+      })
+    join()
+    // A dropped connection comes back as a brand-new socket that isn't seated anywhere:
+    // take our seat back so buttons like Start keep working.
+    socket.on('connect', join)
 
     return () => {
       cancelled = true
+      socket.off('connect', join)
     }
   }, [roomCode, navigate])
 
