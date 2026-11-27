@@ -21,6 +21,19 @@ function roleMap(): Record<string, Role> {
   return { a: 'raja', b: 'mantri', c: 'chor', d: 'sipahi' }
 }
 
+describe('timer total for progress rings', () => {
+  it('reports the full length of the current phase timer', () => {
+    const g = new Game(IDS, 5, () => {}, SLOW)
+    assert.equal(g.viewFor('a').timerTotalMs, 60_000)
+    g.destroy()
+    const d = new Game(IDS, 5, () => {})
+    assert.equal(d.viewFor('a').timerTotalMs, 8_000) // Raja auto-reveal
+    d.revealRaja(IDS.find((id) => d.roleOf[id] === 'raja')!)
+    assert.equal(d.viewFor('a').timerTotalMs, 10_000) // Mantri auto-reveal
+    d.destroy()
+  })
+})
+
 describe('owner rule timings', () => {
   it('Raja auto-reveals after 8s, Mantri after 10s, interrogation 90s + 10s grace', () => {
     assert.equal(DEFAULT_DURATIONS.rajaRevealMs, 8_000)

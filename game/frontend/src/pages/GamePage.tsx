@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import PlayerVideo from '../components/PlayerVideo'
+import { AnimatedNumber, ChitCard, Confetti, PhaseBanner, TimerRing } from '../components/motion'
 import RulesModal from '../components/RulesModal'
 import VideoBar from '../components/VideoBar'
 import { useVideoSession, VideoProvider } from '../lib/video'
@@ -91,6 +92,7 @@ export default function GamePage() {
   const video = useVideoSession(myId !== null)
   const [muted, setMutedState] = useState(isMuted())
   const [showRules, setShowRules] = useState(false)
+  const [picked, setPicked] = useState<{ round: number; id: string } | null>(null)
 
   // Sound effects: react to what changed in the game, never to every re-render.
   const phase = view?.phase
@@ -193,25 +195,47 @@ export default function GamePage() {
           {muted ? 'Sounds off' : 'Sounds on'}
         </button>
         {seconds !== null && !isResult && (
-          <div className={`game-timer${seconds <= 10 ? ' urgent' : ''}`}>{seconds}</div>
+          <TimerRing
+            seconds={seconds}
+            fraction={
+              view.timerTotalMs
+                ? (view.paused ? (view.remainingMs ?? 0) : (view.deadline ?? 0) - (Date.now() + offset.current)) / view.timerTotalMs
+                : 0
+            }
+          />
         )}
       </div>
+
+      <PhaseBanner phase={view.phase} round={view.round} suddenDeath={view.suddenDeath} correct={view.result?.correct} />
+      {((phase === 'round_result' && view.result?.correct) || (phase === 'match_over' && !view.endedEarly)) && (
+        <Confetti key={`${view.round}-${phase}`} />
+      )}
 
       <VideoBar />
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
       {view.paused && (
-        <div className="banner warn">
+        <div className="banner warn slide-down">
           Game paused — waiting for {missing.join(', ') || 'a player'} to reconnect (up to 60s).
         </div>
       )}
 
-      <div className="tiles">
-        {view.players.map((p) => {
+      <div className={`tiles${phase === 'round_result' && view.result && !view.result.correct ? ' shake' : ''}`}>
+        {view.players.map((p, idx) => {
           const accused = view.result?.accusedId === p.id && isResult
           const gain = view.result?.roundScores[p.id]
           return (
-            <div key={p.id} className={`tile${p.id === myId ? ' me' : ''}${accused ? ' accused' : ''}`}>
+            <div
+              key={p.id}
+              className={`tile${p.id === myId ? ' me' : ''}${accused ? ' accused' : ''}${
+                picked?.round === view.round && picked.id === p.id && (phase === 'interrogation' || phase === 'accuse_grace') ? ' picked' : ''
+              }`}
+            >
+              {phase === 'round_result' && gain !== undefined && (
+                <span key={view.round} className={`float-gain${gain < 0 ? ' neg' : ''}`}>
+                  +{gain}
+                </span>
+              )}
               <div className="tile-video">
                 <PlayerVideo playerId={p.id} name={nameOf(p.id)} isMe={p.id === myId} />
               </div>
@@ -221,25 +245,27 @@ export default function GamePage() {
                     {nameOf(p.id)}
                     {p.id === myId ? ' (you)' : ''}
                   </span>
-                  <span className="tile-score">{p.score}</span>
+                  <span className="tile-score">
+                    <AnimatedNumber value={p.score} />
+                  </span>
                 </div>
                 {!connectedOf(p.id) && <div className="tile-off">reconnecting…</div>}
-                {p.role ? (
-                  <div className={`chit shown ${p.role}`}>
-                    {ROLE_LABEL[p.role]}
-                    <span className="pts">
-                      {isResult && gain !== undefined ? `+${gain}` : `${ROLE_POINTS[p.role]} pts`}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="chit hidden">?</div>
-                )}
+                <div key={view.round} className="deal-in" style={{ animationDelay: `${idx * 110}ms` }}>
+                  <ChitCard
+                    role={p.role}
+                    label={p.role ? ROLE_LABEL[p.role] : ''}
+                    sub={p.role ? (isResult && gain !== undefined ? `+${gain}` : `${ROLE_POINTS[p.role]} pts`) : ''}
+                  />
+                </div>
                 {view.canAccuse.includes(p.id) && (
                   <button
                     className="btn btn-primary"
                     style={{ padding: '10px 14px' }}
                     disabled={busy || view.paused}
-                    onClick={() => act({ type: 'accuse', targetId: p.id })}
+                    onClick={() => {
+                      setPicked({ round: view.round, id: p.id })
+                      void act({ type: 'accuse', targetId: p.id })
+                    }}
                   >
                     Pick {nameOf(p.id)} as the Chor
                   </button>
@@ -256,14 +282,16 @@ export default function GamePage() {
             <p className="myrole">
               You are the <strong>{ROLE_LABEL[me]}</strong>
             </p>
-            <p style={{ fontWeight: 600 }}>{prompt}</p>
+            <p key={prompt} className="fade-up" style={{ fontWeight: 600 }}>
+              {prompt}
+            </p>
             {phase === 'reveal_raja' && me === 'raja' && (
-              <button className="btn btn-primary" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_raja' })}>
+              <button className="btn btn-primary btn-attn" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_raja' })}>
                 Reveal Raja
               </button>
             )}
             {phase === 'reveal_mantri' && me === 'mantri' && (
-              <button className="btn btn-primary" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_mantri' })}>
+              <button className="btn btn-primary btn-attn" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_mantri' })}>
                 Reveal Mantri
               </button>
             )}

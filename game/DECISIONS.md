@@ -276,3 +276,26 @@ Note: landing page copy (`landing/index.html`) says a right guess means "the Man
 **Rules change confirmed working live (owner-tested 2026-11-28).** Phases 0-3 and 5 are done; remaining before public launch: owner sets ADMIN_KEY + checks LiveKit billing, 4-friend beta, then flip PLAY_NOW_ENABLED.
 
 **Added (2026-11-28):** host-only "Play again" after a finished match (same 4 players, scores reset; not offered after an early end), and a "How to play" rules panel on the home page and in-game ("Rules" button). Video now auto-leaves 60s after match end (was 20s) so players have time to press Play again.
+
+---
+
+## Roadmap expansion (owner request, 2026-11-28) - Stages A, B, C
+Requested: sign-up / sign-in or play as guest; profile + past games + scores saved per game; sign-in with Facebook, Gmail, Instagram; overall leaderboard with ranks; motion graphics for every action; live chat for everyone (guest or signed-in, playing or not); random match for solo players.
+
+**Flags raised and how they were resolved**
+- Reverses the Phase 0/2 "no accounts, display name only" decision -> accounts are now wanted. Needs a database + privacy policy + terms before collecting data (to do in Stage B).
+- Reverses the "private rooms only" decision for ONE feature: random matching with strangers (video). Mitigation chosen below.
+- **Instagram sign-in is not possible** (Instagram removed consumer login in 2024; remaining API is business-only). Not building it.
+- Facebook sign-in works for the public only after Meta app review (listed testers only until then).
+
+| Question | Decision |
+|---|---|
+| Sign-in providers | **Google + Facebook** (Instagram impossible). Owner must create a Google Cloud OAuth app and a Meta developer app (guided). |
+| Random matching with strangers | **Signed-in users only**, with a Report button, instant leave, and an 18+ confirmation before matching. Guests can only play in private rooms. |
+| Live chat | **Everyone incl. guests, playing or not**, with safeguards: profanity filter, rate limit, Report button, mute/ban from the admin page. |
+| Build order | **A: motion graphics first** (no outside accounts needed) -> B: accounts, profile, history, leaderboard -> C: random match + chat. |
+
+Leaderboard integrity (to decide in Stage B): count only completed 4-human matches; consider counting only matches with 4 signed-in players to limit collusion.
+
+### Stage A built (2026-11-28): motion graphics
+CSS-only (no animation library): chit deal-in at round start; 3D chit flip on every reveal; big phase announcements (Round N, Interrogation!, Time up!, Chor caught/escaped, Match over); timer ring that turns red + pulses in the last 10s; scores count up with a bump and a floating +points; picked/accused tile pulses; screen shake on a wrong judgement; confetti for a caught Chor and a won match; fade/slide entrances for prompts, pause banner and lobby players; attention pulse on the reveal button. All disabled for users with "reduce motion" on. Server now sends timerTotalMs (36 unit tests).

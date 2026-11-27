@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getPlayerName } from '../lib/playerName'
 import { clearRoomIdentity, getRoomIdentity } from '../lib/roomSession'
+import '../components/motion.css'
 import { rejoinRoom, socket, startGame, type RoomSnapshot } from '../lib/socket'
 
 type LoadState = 'loading' | 'ready' | 'error' | 'closed'
@@ -169,7 +170,7 @@ export default function LobbyPage() {
         <p style={{ fontWeight: 600, marginBottom: 8, textAlign: 'left' }}>Players ({room.players.length}/4)</p>
         <ul style={{ textAlign: 'left', paddingLeft: 20, marginBottom: 24 }}>
           {room.players.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="pop-in">
               {p.name}
               {p.id === myPlayerId ? ' (you)' : ''}
               {p.isHost ? ' — host' : ''}

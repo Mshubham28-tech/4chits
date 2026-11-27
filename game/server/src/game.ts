@@ -97,6 +97,8 @@ export interface GameView {
   players: GamePlayerView[]
   /** Server epoch ms when the current timer ends; null if none or paused. */
   deadline: number | null
+  /** Full length of the current timer in ms (for progress rings); null if no timer. */
+  timerTotalMs: number | null
   /** Set while paused (someone disconnected). */
   paused: boolean
   remainingMs: number | null
@@ -113,6 +115,7 @@ export interface GameView {
 type ActResult = { ok: true } | { ok: false; error: string }
 
 interface TimerState {
+  total: number
   fn: () => void
   deadline: number
   remaining: number
@@ -153,7 +156,7 @@ export class Game {
 
   private schedule(ms: number, fn: () => void) {
     this.clearTimer()
-    const t: TimerState = { fn, deadline: Date.now() + ms, remaining: ms, handle: null }
+    const t: TimerState = { total: ms, fn, deadline: Date.now() + ms, remaining: ms, handle: null }
     this.timer = t
     if (!this.paused) t.handle = setTimeout(() => this.fire(t), ms)
   }
@@ -335,6 +338,7 @@ export class Game {
         score: this.totals[id],
         role: visible(id) ? this.roleOf[id] : null,
       })),
+      timerTotalMs: this.timer ? this.timer.total : null,
       deadline: this.timer && !this.paused ? this.timer.deadline : null,
       paused: this.paused,
       remainingMs: this.paused && this.timer ? this.timer.remaining : null,

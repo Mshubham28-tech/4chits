@@ -105,6 +105,7 @@ export interface GameView {
   suddenDeath: boolean
   myRole: Role
   players: { id: string; score: number; role: Role | null }[]
+  timerTotalMs: number | null
   deadline: number | null
   paused: boolean
   remainingMs: number | null
