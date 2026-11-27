@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createRoom } from '../lib/socket'
-import { getPlayerName } from '../lib/playerName'
+import { getPlayerName, setPlayerName } from '../lib/playerName'
 import { saveRoomIdentity } from '../lib/roomSession'
 
 // Per DECISIONS.md Round 2: host chooses rounds per match (5 / 10 / 20).
@@ -12,12 +12,18 @@ export default function CreateRoomPage() {
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
-  const name = getPlayerName()
+  const [name, setName] = useState(getPlayerName())
 
   async function handleCreate() {
+    const trimmedName = name.trim()
+    if (!trimmedName) {
+      setError('Enter a display name first.')
+      return
+    }
+    setPlayerName(trimmedName)
     setIsCreating(true)
     setError(null)
-    const result = await createRoom(name, rounds)
+    const result = await createRoom(trimmedName, rounds)
     setIsCreating(false)
     if (!result.ok) {
       setError(result.error)
@@ -31,9 +37,18 @@ export default function CreateRoomPage() {
     <div className="app-shell">
       <div className="card" style={{ maxWidth: 420, width: '100%' }}>
         <h2>Create a room</h2>
-        <p style={{ color: '#6f6178' }}>
-          Playing as <strong>{name || 'Guest'}</strong>
-        </p>
+        <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
+          Your name
+        </label>
+        <input
+          id="displayName"
+          type="text"
+          placeholder="Display name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={20}
+          style={{ marginBottom: 16 }}
+        />
 
         <p style={{ fontWeight: 600, marginBottom: 8 }}>Rounds per match</p>
         <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>

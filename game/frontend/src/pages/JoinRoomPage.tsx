@@ -1,22 +1,29 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { joinRoom } from '../lib/socket'
-import { getPlayerName } from '../lib/playerName'
+import { getPlayerName, setPlayerName } from '../lib/playerName'
 import { saveRoomIdentity } from '../lib/roomSession'
 
 export default function JoinRoomPage() {
-  const [code, setCode] = useState('')
+  const [searchParams] = useSearchParams()
+  const [code, setCode] = useState((searchParams.get('code') ?? '').toUpperCase())
+  const [name, setName] = useState(getPlayerName())
   const [isJoining, setIsJoining] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
-  const name = getPlayerName()
 
   async function handleJoin() {
     const trimmed = code.trim().toUpperCase()
     if (!trimmed) return
+    const trimmedName = name.trim()
+    if (!trimmedName) {
+      setError('Enter a display name first.')
+      return
+    }
+    setPlayerName(trimmedName)
     setIsJoining(true)
     setError(null)
-    const result = await joinRoom(trimmed, name)
+    const result = await joinRoom(trimmed, trimmedName)
     setIsJoining(false)
     if (!result.ok) {
       setError(result.error)
@@ -30,9 +37,18 @@ export default function JoinRoomPage() {
     <div className="app-shell">
       <div className="card" style={{ maxWidth: 420, width: '100%' }}>
         <h2>Join a room</h2>
-        <p style={{ color: '#6f6178' }}>
-          Playing as <strong>{name || 'Guest'}</strong>
-        </p>
+        <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
+          Your name
+        </label>
+        <input
+          id="displayName"
+          type="text"
+          placeholder="Display name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={20}
+          style={{ marginBottom: 16 }}
+        />
 
         <label className="sr-only" htmlFor="roomCode">
           Room code
