@@ -22,12 +22,20 @@ export default function SignInButtons() {
   return (
     <div style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <button className="btn btn-primary" disabled={busy !== null} onClick={() => go('google')}>
-          {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
-        </button>
-        <button className="btn btn-ghost" disabled={busy !== null} onClick={() => go('facebook')}>
-          {busy === 'facebook' ? 'Opening Facebook…' : 'Continue with Facebook'}
-        </button>
+        {auth.providers.includes('google') && (
+          <button className="btn btn-primary" disabled={busy !== null} onClick={() => go('google')}>
+            {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
+          </button>
+        )}
+        {auth.providers.includes('facebook') && (
+          <button
+            className={auth.providers.includes('google') ? 'btn btn-ghost' : 'btn btn-primary'}
+            disabled={busy !== null}
+            onClick={() => go('facebook')}
+          >
+            {busy === 'facebook' ? 'Opening Facebook…' : 'Continue with Facebook'}
+          </button>
+        )}
       </div>
       {error && (
         <p role="alert" style={{ color: '#b3261e', fontSize: '0.85rem', margin: '10px 0 0' }}>

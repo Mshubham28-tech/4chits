@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { setPlayerName } from './playerName'
-import { accountsConfigured, supabase } from './supabase'
+import { accountsConfigured, supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase'
 
 export interface Profile {
   id: string
@@ -12,8 +12,10 @@ export interface Profile {
 export type Provider = 'google' | 'facebook'
 
 interface AuthApi {
-  /** False until Supabase is set up: the site then offers guest play only. */
+  /** False until Supabase is set up AND at least one sign-in provider is switched on: the site then offers guest play only. */
   configured: boolean
+  /** Which sign-in buttons to show (only providers that are actually enabled in Supabase). */
+  providers: Provider[]
   loading: boolean
   session: Session | null
   profile: Profile | null
@@ -31,6 +33,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(accountsConfigured)
+  const [providers, setProviders] = useState<Provider[]>([])
+
+  // Ask Supabase which providers are switched on, so we never show a button that can't work yet.
+  useEffect(() => {
+    if (!accountsConfigured) return
+    let cancelled = false
+    fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } })
+      .then((r) => r.json())
+      .then((s) => {
+        if (cancelled) return
+        const on = (['google', 'facebook'] as Provider[]).filter((p) => s?.external?.[p])
+        setProviders(on)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const loadProfile = useCallback(async (userId: string, attempt = 0) => {
     if (!supabase) return
@@ -66,7 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<AuthApi>(
     () => ({
-      configured: accountsConfigured,
+      configured: accountsConfigured && providers.length > 0,
+      providers,
       loading,
       session,
       profile,
@@ -105,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       },
     }),
-    [loading, session, profile],
+    [loading, session, profile, providers],
   )
 
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
