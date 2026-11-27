@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Game } from './game.js'
 
 // Phase 2 scope only: rooms + lobby. No game state (chits/roles/scoring) yet - that's Phase 3.
 
@@ -9,6 +10,8 @@ export interface Player {
   name: string
   connected: boolean
   isHost: boolean
+  /** Current socket for this seat (server-side only, never sent to clients). Used to send private per-player game views. */
+  socketId?: string
 }
 
 export type RoomStatus = 'lobby' | 'playing'
@@ -22,6 +25,8 @@ export interface Room {
   emptySince: number | null
   /** Per-player 60s reconnect grace timers (DECISIONS.md Phase 2 kickoff). */
   disconnectTimers: Map<string, NodeJS.Timeout>
+  /** Phase 3: the running match, once the host starts the game. */
+  game: Game | null
 }
 
 export interface RoomSnapshot {
@@ -82,6 +87,7 @@ export class RoomManager {
       players: new Map([[player.id, player]]),
       emptySince: null,
       disconnectTimers: new Map(),
+      game: null,
     }
     this.rooms.set(code, room)
     return { room, player, snapshot: this.snapshot(room) }
@@ -161,6 +167,14 @@ export class RoomManager {
       const stillThere = room.players.get(playerId)
       if (!stillThere || stillThere.connected) return // they reconnected before the timer fired
 
+      if (room.status === 'playing') {
+        // Exactly 4 roles are needed, so a game can't continue without someone who
+        // never came back: end the match for everyone (seat is kept so results still show names).
+        room.game?.endMatch(`${stillThere.name} left the game.`)
+        onResolved({ roomClosed: false, snapshot: this.snapshot(room) })
+        return
+      }
+
       const wasHost = stillThere.isHost
       room.players.delete(playerId)
 
@@ -188,6 +202,13 @@ export class RoomManager {
     if (!player) return { roomClosed: false }
 
     this.clearDisconnectTimer(room, playerId)
+
+    if (room.status === 'playing') {
+      player.connected = false
+      room.game?.endMatch(`${player.name} left the game.`)
+      return { roomClosed: false, snapshot: this.snapshot(room) }
+    }
+
     room.players.delete(playerId)
 
     if (player.isHost) {
@@ -213,6 +234,7 @@ export class RoomManager {
       }
       if (now - room.emptySince >= EMPTY_ROOM_TTL_MS) {
         for (const timer of room.disconnectTimers.values()) clearTimeout(timer)
+        room.game?.destroy()
         this.rooms.delete(code)
       }
     }

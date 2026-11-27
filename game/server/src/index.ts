@@ -1,14 +1,17 @@
 import cors from 'cors'
 import express from 'express'
 import { createServer } from 'node:http'
+import { AccessToken } from 'livekit-server-sdk'
 import { Server } from 'socket.io'
-import { RoomManager } from './rooms.js'
+import { DEFAULT_DURATIONS, Game } from './game.js'
+import { RoomManager, type Room } from './rooms.js'
 
 // Allowed origins for the live site. Both the apex and www are listed since
 // either can end up being what a browser actually sends as Origin depending
 // on DNS/redirect behavior - see game/DECISIONS.md for the 4chits.com/play
 // hosting setup.
-const ALLOWED_ORIGINS = ['https://4chits.com', 'https://www.4chits.com']
+// EXTRA_ORIGIN is only set on a developer machine for local browser testing (never on Render).
+const ALLOWED_ORIGINS = ['https://4chits.com', 'https://www.4chits.com', ...(process.env.EXTRA_ORIGIN ? [process.env.EXTRA_ORIGIN] : [])]
 
 const app = express()
 app.use(cors({ origin: ALLOWED_ORIGINS }))
@@ -29,6 +32,23 @@ const rooms = new RoomManager()
 // Sweep for abandoned rooms every minute (Phase 2 kickoff: 5-minute empty-room cleanup).
 setInterval(() => rooms.sweepEmptyRooms(), 60_000)
 
+// Overridable via env only for integration testing (test-game.mjs); production uses the real values.
+const DURATIONS = {
+  revealMs: Number(process.env.REVEAL_MS_OVERRIDE) || DEFAULT_DURATIONS.revealMs,
+  interrogationMs: Number(process.env.INTERROGATION_MS_OVERRIDE) || DEFAULT_DURATIONS.interrogationMs,
+  graceMs: Number(process.env.GRACE_MS_OVERRIDE) || DEFAULT_DURATIONS.graceMs,
+  resultMs: Number(process.env.RESULT_MS_OVERRIDE) || DEFAULT_DURATIONS.resultMs,
+}
+
+/** Sends each connected player their OWN private view of the game (hidden roles stay hidden). */
+function broadcastGame(room: Room) {
+  const game = room.game
+  if (!game) return
+  for (const p of room.players.values()) {
+    if (p.connected && p.socketId) io.to(p.socketId).emit('game_state', game.viewFor(p.id))
+  }
+}
+
 interface JoinedInfo {
   code: string
   playerId: string
@@ -46,6 +66,7 @@ io.on('connection', (socket) => {
 
     const { room, player, snapshot } = rooms.createRoom(name, rounds)
     socket.join(room.code)
+    player.socketId = socket.id
     joined = { code: room.code, playerId: player.id }
     ack({ ok: true, snapshot, playerId: player.id, token: player.token })
   })
@@ -60,6 +81,7 @@ io.on('connection', (socket) => {
     if (!result.ok) return ack(result)
 
     socket.join(result.room.code)
+    result.player.socketId = socket.id
     joined = { code: result.room.code, playerId: result.player.id }
     socket.to(result.room.code).emit('room_update', result.snapshot)
     ack({ ok: true, snapshot: result.snapshot, playerId: result.player.id, token: result.player.token })
@@ -75,9 +97,16 @@ io.on('connection', (socket) => {
       if (!result.ok) return ack(result)
 
       socket.join(result.room.code)
+      result.player.socketId = socket.id
       joined = { code: result.room.code, playerId: result.player.id }
       io.to(result.room.code).emit('room_update', result.snapshot)
       ack({ ok: true, snapshot: result.snapshot, playerId: result.player.id, token: result.player.token })
+      const game = result.room.game
+      if (game) {
+        // Everyone back? Unfreeze the clock. Then give this player their private view.
+        if ([...result.room.players.values()].every((p) => p.connected)) game.resume()
+        socket.emit('game_state', game.viewFor(result.player.id))
+      }
     },
   )
 
@@ -89,15 +118,55 @@ io.on('connection', (socket) => {
     const result = rooms.startGame(code, joined.playerId)
     if (!result.ok) return ack(result)
 
+    const room = rooms.getRoom(code)!
+    room.game = new Game([...room.players.keys()], room.rounds, () => broadcastGame(room), DURATIONS)
+
     io.to(code).emit('room_update', result.snapshot)
     io.to(code).emit('game_started')
+    broadcastGame(room)
     ack({ ok: true })
   })
+
+  // Phase 3 video: hands a seated player a short-lived LiveKit token for THEIR room only.
+  // The API secret stays on the server (Render env vars) - it is never sent to a browser.
+  socket.on('get_video_token', async (_payload: unknown, ack: (res: unknown) => void) => {
+    if (!joined) return ack({ ok: false, error: 'You’re not in a room.' })
+    const url = process.env.LIVEKIT_URL
+    const apiKey = process.env.LIVEKIT_API_KEY
+    const apiSecret = process.env.LIVEKIT_API_SECRET
+    if (!url || !apiKey || !apiSecret) return ack({ ok: false, error: 'video-not-configured' })
+    const room = rooms.getRoom(joined.code)
+    const player = room?.players.get(joined.playerId)
+    if (!room || !player) return ack({ ok: false, error: 'You’re not in a room.' })
+    try {
+      const at = new AccessToken(apiKey, apiSecret, { identity: player.id, name: player.name, ttl: '2h' })
+      at.addGrant({ roomJoin: true, room: `4chits-${room.code}`, canPublish: true, canSubscribe: true })
+      ack({ ok: true, url, token: await at.toJwt() })
+    } catch {
+      ack({ ok: false, error: 'Could not start video.' })
+    }
+  })
+
+  // Phase 3: the three things a player can do in a round.
+  socket.on(
+    'game_action',
+    (payload: { type?: string; targetId?: string }, ack: (res: unknown) => void) => {
+      if (!joined) return ack({ ok: false, error: 'You’re not in a room.' })
+      const game = rooms.getRoom(joined.code)?.game
+      if (!game) return ack({ ok: false, error: 'No game is running.' })
+      const pid = joined.playerId
+      if (payload?.type === 'reveal_raja') return ack(game.revealRaja(pid))
+      if (payload?.type === 'reveal_sipahi') return ack(game.revealSipahi(pid))
+      if (payload?.type === 'accuse') return ack(game.accuse(pid, String(payload.targetId ?? '')))
+      ack({ ok: false, error: 'Unknown action.' })
+    },
+  )
 
   socket.on('leave_room', () => {
     if (!joined) return
     const { code, playerId } = joined
     const result = rooms.removePlayer(code, playerId)
+    if (result.snapshot?.status === 'playing') broadcastGame(rooms.getRoom(code)!)
     socket.leave(code)
     joined = null
     if (result.roomClosed) {
@@ -110,6 +179,8 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     if (!joined) return
     const { code, playerId } = joined
+    // Freeze the game clock while anyone is missing; their 60s grace period still applies.
+    rooms.getRoom(code)?.game?.pause()
     rooms.handleDisconnect(code, playerId, (result) => {
       if (result.roomClosed) {
         io.to(code).emit('room_closed')

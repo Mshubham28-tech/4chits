@@ -215,3 +215,26 @@ While wiring up the real Render server URL, discovered the Phase 1 web-UI upload
 **Still recommended (not blocking):** delete the leftover `game/game/` folder from the repo via GitHub's web code editor (press `.` on the repo page) next time there's a spare few minutes, now that nothing depends on it.
 
 **Also set this phase:** `game/frontend/src/lib/socket.ts`'s `SERVER_URL` now points at the real deployed Render service: `https://fourchits.onrender.com`.
+
+---
+
+## Phase 2 completed + Phase 3 kickoff (2026-11-27)
+
+**Phase 2 confirmed working live** (user-tested with a second device: live lobby, start, refresh-rejoin). Two post-launch fixes shipped: (1) `404.html` fallback in the Pages workflow so invite links like `/play/join?code=XXXX` don't 404 (GitHub Pages SPA deep-link problem); (2) display-name field on Join/Create pages + join code prefilled from `?code=`, because invitees arriving by link skip the home page. Render server live at `https://fourchits.onrender.com`. Claude sessions on the user's PC can now push to GitHub directly (Git credentials saved) — no more zip uploads.
+
+**Reversal of an earlier sequencing decision (user-initiated):** video is NO LONGER deferred to Phase 4. The user wants video from the start of the game so the 4 players see each other (private rooms only, joined by code/link — NOT random-stranger matching like Omegle; confirmed earlier today). Video therefore ships with Phase 3 as the way players question each other, no text chat. Phase 4 is folded into Phase 3. Existing video decisions still apply: camera on by default, audio-only fallback, "live only, never recorded" disclosure before the permission prompt, LiveKit Cloud (free tier 5,000 min/month — the $50/month cliff and budget gate still apply).
+
+| Question | Decision |
+|---|---|
+| Interrogation medium | Video/audio only (no text chat) |
+| When Sipahi can accuse | Any time during the 60s; if time runs out with no pick, short 10s grace period to choose |
+| Round progression | Scores shown, next round auto-starts after ~8s |
+| Role dealing | Fully random each round (server-side shuffle; hidden roles never sent to other clients) |
+
+### Phase 3 built (2026-11-27) - notes
+- **Engine:** `game/server/src/game.ts` (pure rules, 21 unit tests in `game.test.ts`) + `test-game.mjs` (4 real socket clients play a full match, check private views, pause/rejoin, early end). Run `npm test` / `npm run build && node test-game.mjs` in `game/server`.
+- **Anti-cheat:** each player only ever receives their own role plus roles already revealed (Raja after reveal, Sipahi after reveal, everyone at round result). Only the Sipahi gets accuse targets, only Mantri/Chor.
+- **Flow:** Raja taps reveal -> Sipahi taps reveal (each auto-reveals after 20s if idle) -> 60s interrogation (accuse any time) -> 10s grace -> if still no pick the server picks randomly so the game can't stall -> scores -> auto-next after 8s. Tie after the last round -> sudden-death rounds until one leader.
+- **Disconnects mid-game:** the game clock freezes while any player is missing (60s grace to rejoin same seat). **Deviation from Phase 0 "host decides end/continue":** with exactly 4 roles the game cannot continue without a player, so if they don't return (or leave on purpose) the match simply ends for everyone with no winner.
+- **Video (LiveKit):** server issues a per-room token (`get_video_token`) using `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` env vars on Render (secret never in the repo or browser). Pre-join explanation card ("live with the 3 others only, never recorded") -> user taps -> browser permission prompt. Camera off/denied -> audio-only; weak connection warning; adaptive quality on. If the env vars are missing the game still works and says video isn't switched on.
+- Not yet built: sound effects (Phase 5), budget safety gate (Phase 5).
