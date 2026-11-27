@@ -7,7 +7,7 @@ export default function VideoBar() {
   if (!v) return null
 
   if (v.status === 'unavailable') {
-    return <div className="banner">Video isn’t switched on for this server yet — you can still play, just talk over a call.</div>
+    return <div className="banner">Video isn’t available right now — you can still play, just talk over a call.</div>
   }
 
   if (v.status === 'idle' || v.status === 'error') {

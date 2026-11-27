@@ -4,6 +4,7 @@ import PlayerVideo from '../components/PlayerVideo'
 import VideoBar from '../components/VideoBar'
 import { useVideoSession, VideoProvider } from '../lib/video'
 import { clearRoomIdentity, getRoomIdentity } from '../lib/roomSession'
+import { isMuted, playCaught, playFlip, playGasp, playTick, playWin, playWrong, setMuted } from '../lib/sfx'
 import {
   rejoinRoom,
   sendGameAction,
@@ -86,6 +87,32 @@ export default function GamePage() {
 
   const seconds = useCountdown(view, offset.current)
   const video = useVideoSession(myId !== null)
+  const [muted, setMutedState] = useState(isMuted())
+
+  // Sound effects: react to what changed in the game, never to every re-render.
+  const phase = view?.phase
+  const round = view?.round
+  const correct = view?.result?.correct
+  useEffect(() => {
+    if (!phase) return
+    if (phase === 'reveal_sipahi' || phase === 'interrogation') playFlip()
+    else if (phase === 'accuse_grace') playGasp()
+    else if (phase === 'round_result') (correct ? playCaught : playWrong)()
+    else if (phase === 'match_over') playWin()
+  }, [phase, round, correct])
+
+  const paused = view?.paused
+  useEffect(() => {
+    if (phase === 'interrogation' && seconds !== null && seconds > 0 && seconds <= 10 && !paused) playTick()
+  }, [seconds, phase, paused])
+
+  // Once the match is over, say goodbye to video so we stop using the free-tier minutes.
+  const { leave: leaveVideo } = video
+  useEffect(() => {
+    if (phase !== 'match_over') return
+    const t = setTimeout(leaveVideo, 20_000)
+    return () => clearTimeout(t)
+  }, [phase, leaveVideo])
 
   async function act(action: GameAction) {
     setBusy(true)
@@ -122,7 +149,6 @@ export default function GamePage() {
   const connectedOf = (id: string) => room.players.find((p) => p.id === id)?.connected ?? true
   const missing = room.players.filter((p) => !p.connected).map((p) => p.name)
   const me = view.myRole
-  const phase = view.phase
   const sipahiId = view.players.find((p) => p.role === 'sipahi')?.id
   const isResult = phase === 'round_result' || phase === 'match_over'
 
@@ -147,6 +173,16 @@ export default function GamePage() {
           Round {view.round}
           {view.suddenDeath ? <span className="badge">Sudden death</span> : ` of ${view.totalRounds}`}
         </div>
+        <button
+          className="btn btn-ghost"
+          style={{ padding: '6px 14px', fontSize: '0.85rem' }}
+          onClick={() => {
+            setMuted(!muted)
+            setMutedState(!muted)
+          }}
+        >
+          {muted ? 'Sounds off' : 'Sounds on'}
+        </button>
         {seconds !== null && !isResult && (
           <div className={`game-timer${seconds <= 10 ? ' urgent' : ''}`}>{seconds}</div>
         )}

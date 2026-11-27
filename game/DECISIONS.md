@@ -238,3 +238,22 @@ While wiring up the real Render server URL, discovered the Phase 1 web-UI upload
 - **Disconnects mid-game:** the game clock freezes while any player is missing (60s grace to rejoin same seat). **Deviation from Phase 0 "host decides end/continue":** with exactly 4 roles the game cannot continue without a player, so if they don't return (or leave on purpose) the match simply ends for everyone with no winner.
 - **Video (LiveKit):** server issues a per-room token (`get_video_token`) using `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` env vars on Render (secret never in the repo or browser). Pre-join explanation card ("live with the 3 others only, never recorded") -> user taps -> browser permission prompt. Camera off/denied -> audio-only; weak connection warning; adaptive quality on. If the env vars are missing the game still works and says video isn't switched on.
 - Not yet built: sound effects (Phase 5), budget safety gate (Phase 5).
+
+**Phase 3 confirmed working live (user-tested with 4 players incl. video, 2026-11-27).** Added a lobby fix so a host whose connection blips retakes their seat and can still press Start.
+
+## Phase 5 kickoff (2026-11-27)
+Scope: budget safety gate (must exist BEFORE the landing-page "Play now" link), sound effects, new chit/scroll icon, polish. Already decided earlier: budget < $20/month; gate = pause new rooms + ask the owner before any spend increase; LiveKit free tier 5,000 min/month then a $50/month cliff.
+
+| Question | Decision |
+|---|---|
+| When to pause NEW rooms | At **80%** of the LiveKit free allowance (4,000 of 5,000 min). Games already running continue; video tokens stop at 100% (5,000). |
+| How the owner is told / approves more | **Private admin page** `https://fourchits.onrender.com/admin` (protected by `ADMIN_KEY` env var on Render): shows usage, pause/resume new rooms, set minutes used (to match the LiveKit dashboard), change allowance/pause %. No email alert for now. |
+| Sound effects | **Generated in code** (Web Audio): flip, caught chime, wrong buzz, timer tick (last 10s), gasp, win jingle. "Sounds on/off" toggle, remembered per browser. |
+| "Play now" link on landing page | **Built but hidden** until the owner says the 4-friend beta went well. To launch: set `PLAY_NOW_ENABLED = true` in `landing/script.js` and push. |
+
+### Phase 5 built (2026-11-27) - notes
+- **Meter:** `game/server/src/usage.ts` (+ 9 unit tests) estimates participant-minutes by timing each player's video session (starts when a LiveKit token is issued, stops on leave/disconnect/match end +20s). It is an ESTIMATE: Render's free tier can restart and forget it, so the admin page lets the owner type in the real number from the LiveKit dashboard. Resets each calendar month (UTC). Saved to `usage-state.json` on the server's disk (also lost on a Render redeploy).
+- **Gate:** `create_room` refuses with "The table is full for now..." when paused; joining an existing room still works. Public `GET /status` lets the home page show the notice and disable "Create a room".
+- **Tests:** `npm test` (30 unit tests) and `node test-gate.mjs` (admin protection, pause at 80%, existing rooms unaffected, owner raise/pause/resume).
+- **Icon:** purple tile with a gold-ended paper chit and "4" (`landing/favicon.svg`, `game/frontend/public/favicon.svg`) - first version, replaceable.
+- **Still to do before real public launch:** set LiveKit billing so it cannot auto-upgrade (check in LiveKit dashboard), and confirm usage numbers against the dashboard after the first real games.

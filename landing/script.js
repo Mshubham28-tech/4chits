@@ -6,6 +6,14 @@
 
 document.getElementById("year").textContent = new Date().getFullYear();
 
+// ---- "Play now" link ----
+// DECISIONS.md Phase 5: the budget safety gate is built, but the public link stays OFF until the
+// owner says the 4-friend beta went well. To launch: change this to true and push.
+const PLAY_NOW_ENABLED = false;
+if (PLAY_NOW_ENABLED) {
+  document.querySelectorAll("#playNowNav, #playNowHero").forEach((el) => el.removeAttribute("hidden"));
+}
+
 // ---- Chit demo ----
 const chitStack = document.getElementById("chitStack");
 const shuffleBtn = document.getElementById("shuffleBtn");

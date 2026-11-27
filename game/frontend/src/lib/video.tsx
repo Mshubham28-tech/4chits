@@ -1,11 +1,16 @@
 import { ConnectionQuality, Room, RoomEvent, Track } from 'livekit-client'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { getVideoToken } from './socket'
+import { getVideoToken, socket } from './socket'
 
 // Phase 3 video (DECISIONS.md Phase 0 Round 3 + Phase 3 kickoff): LiveKit, private room
 // per game, camera on by default with an audio-only fallback, adaptive quality, never recorded.
 
 export type VideoStatus = 'idle' | 'connecting' | 'video' | 'audio-only' | 'listening' | 'unavailable' | 'error'
+
+// Tells the server this socket's video session ended, so the budget meter stops counting it.
+function reportVideoLeft() {
+  socket.emit('video_left')
+}
 export type JoinMode = 'video' | 'audio'
 
 export interface VideoApi {
@@ -61,6 +66,7 @@ export function useVideoSession(enabled: boolean): VideoApi {
     if (room) {
       room.removeAllListeners()
       void room.disconnect(true)
+      reportVideoLeft()
     }
     document.querySelectorAll('audio[data-4chits]').forEach((el) => el.remove())
     setStatus('idle')
@@ -79,7 +85,7 @@ export function useVideoSession(enabled: boolean): VideoApi {
       try {
         const t = await getVideoToken()
         if (!t.ok) {
-          if (t.error === 'video-not-configured') {
+          if (t.error === 'video-not-configured' || t.error === 'video-limit') {
             setStatus('unavailable')
           } else {
             setError(t.error)
@@ -115,6 +121,7 @@ export function useVideoSession(enabled: boolean): VideoApi {
           })
           .on(RoomEvent.Disconnected, () => {
             if (roomRef.current === room) {
+              reportVideoLeft()
               roomRef.current = null
               setStatus('idle')
               setMicOn(false)
@@ -149,6 +156,7 @@ export function useVideoSession(enabled: boolean): VideoApi {
         roomRef.current?.removeAllListeners()
         void roomRef.current?.disconnect(true)
         roomRef.current = null
+        reportVideoLeft()
         setError(e instanceof Error ? e.message : 'Could not connect video.')
         setStatus('error')
       } finally {

@@ -3,8 +3,10 @@ import express from 'express'
 import { createServer } from 'node:http'
 import { AccessToken } from 'livekit-server-sdk'
 import { Server } from 'socket.io'
+import { mountAdmin } from './admin.js'
 import { DEFAULT_DURATIONS, Game } from './game.js'
 import { RoomManager, type Room } from './rooms.js'
+import { UsageMeter } from './usage.js'
 
 // Allowed origins for the live site. Both the apex and www are listed since
 // either can end up being what a browser actually sends as Origin depending
@@ -20,6 +22,20 @@ app.use(cors({ origin: ALLOWED_ORIGINS }))
 // useful for the frontend's "waking up the game table" cold-start screen.
 app.get('/health', (_req, res) => {
   res.json({ ok: true })
+})
+
+// Phase 5 budget safety gate: counts video minutes; pauses NEW rooms at 80% of the free allowance
+// and stops handing out video tokens at 100% (so we never drift into LiveKit's $50/month tier unasked).
+const meter = new UsageMeter({
+  file: process.env.USAGE_FILE ?? 'usage-state.json',
+  allowanceMinutes: Number(process.env.LIVEKIT_ALLOWANCE_MIN) || undefined,
+})
+setInterval(() => meter.accrue(), 30_000)
+mountAdmin(app, meter)
+
+// Public, harmless: lets the website show "table is full" before anyone tries to create a room.
+app.get('/status', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ open: meter.status().open })
 })
 
 const httpServer = createServer(app)
@@ -60,6 +76,9 @@ io.on('connection', (socket) => {
   let joined: JoinedInfo | null = null
 
   socket.on('create_room', (payload: { name?: string; rounds?: number }, ack: (res: unknown) => void) => {
+    if (!meter.status().open) {
+      return ack({ ok: false, busy: true, error: 'The table is full for now — we’ve reached this month’s free limit. Please try again soon!' })
+    }
     const name = String(payload?.name ?? '').trim().slice(0, 20)
     const rounds = [5, 10, 20].includes(payload?.rounds as number) ? (payload!.rounds as number) : 10
     if (!name) return ack({ ok: false, error: 'Enter a display name first.' })
@@ -135,17 +154,22 @@ io.on('connection', (socket) => {
     const apiKey = process.env.LIVEKIT_API_KEY
     const apiSecret = process.env.LIVEKIT_API_SECRET
     if (!url || !apiKey || !apiSecret) return ack({ ok: false, error: 'video-not-configured' })
+    if (!meter.status().videoAllowed) return ack({ ok: false, error: 'video-limit' })
     const room = rooms.getRoom(joined.code)
     const player = room?.players.get(joined.playerId)
     if (!room || !player) return ack({ ok: false, error: 'You’re not in a room.' })
     try {
       const at = new AccessToken(apiKey, apiSecret, { identity: player.id, name: player.name, ttl: '2h' })
       at.addGrant({ roomJoin: true, room: `4chits-${room.code}`, canPublish: true, canSubscribe: true })
-      ack({ ok: true, url, token: await at.toJwt() })
+      const token = await at.toJwt()
+      meter.startVideo(socket.id)
+      ack({ ok: true, url, token })
     } catch {
       ack({ ok: false, error: 'Could not start video.' })
     }
   })
+
+  socket.on('video_left', () => meter.endVideo(socket.id))
 
   // Phase 3: the three things a player can do in a round.
   socket.on(
@@ -177,6 +201,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('disconnect', () => {
+    meter.endVideo(socket.id)
     if (!joined) return
     const { code, playerId } = joined
     // Freeze the game clock while anyone is missing; their 60s grace period still applies.

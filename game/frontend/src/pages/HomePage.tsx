@@ -1,12 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getPlayerName, setPlayerName } from '../lib/playerName'
+import { SERVER_URL } from '../lib/socket'
 import { useConnectionState } from '../lib/useConnectionState'
 
 export default function HomePage() {
   const [name, setName] = useState(getPlayerName())
   const navigate = useNavigate()
   const connection = useConnectionState()
+  // Budget safety gate: the server says whether it is accepting NEW rooms this month.
+  const [tableOpen, setTableOpen] = useState(true)
+
+  useEffect(() => {
+    if (connection !== 'connected') return
+    fetch(`${SERVER_URL}/status`)
+      .then((r) => r.json())
+      .then((s) => setTableOpen(s.open !== false))
+      .catch(() => {})
+  }, [connection])
 
   const canProceed = name.trim().length > 0 && connection === 'connected'
 
@@ -36,13 +47,20 @@ export default function HomePage() {
         />
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" disabled={!canProceed} onClick={() => goTo('/create')}>
+          <button className="btn btn-primary" disabled={!canProceed || !tableOpen} onClick={() => goTo('/create')}>
             Create a room
           </button>
           <button className="btn btn-ghost" disabled={!canProceed} onClick={() => goTo('/join')}>
             Join a room
           </button>
         </div>
+
+        {!tableOpen && (
+          <p role="status" style={{ fontSize: '0.9rem', color: '#8a1c14', marginTop: 16, marginBottom: 0 }}>
+            The table is full for now — we’ve reached this month’s free limit. You can still join a friend’s room.
+            Please try creating one again soon!
+          </p>
+        )}
 
         {connection !== 'connected' && (
           <p style={{ fontSize: '0.85rem', color: '#6f6178', marginTop: 16, marginBottom: 0 }}>

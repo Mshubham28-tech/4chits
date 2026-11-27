@@ -316,3 +316,6 @@ a:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Elements marked hidden (e.g. the Play now link) must stay hidden even when a class sets display. */
+[hidden] { display: none !important; }
