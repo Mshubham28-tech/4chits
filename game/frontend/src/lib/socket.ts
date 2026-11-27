@@ -64,18 +64,18 @@ export interface RoomSnapshot {
 
 type AckResult<T extends object> = ({ ok: true } & T) | { ok: false; error: string }
 
-export function createRoom(name: string, rounds: number) {
-  return emitAck<{ name: string; rounds: number }, AckResult<{ snapshot: RoomSnapshot; playerId: string; token: string }>>(
-    'create_room',
-    { name, rounds },
-  )
+export function createRoom(name: string, rounds: number, accessToken?: string) {
+  return emitAck<
+    { name: string; rounds: number; accessToken?: string },
+    AckResult<{ snapshot: RoomSnapshot; playerId: string; token: string }>
+  >('create_room', { name, rounds, accessToken })
 }
 
-export function joinRoom(code: string, name: string) {
-  return emitAck<{ code: string; name: string }, AckResult<{ snapshot: RoomSnapshot; playerId: string; token: string }>>(
-    'join_room',
-    { code, name },
-  )
+export function joinRoom(code: string, name: string, accessToken?: string) {
+  return emitAck<
+    { code: string; name: string; accessToken?: string },
+    AckResult<{ snapshot: RoomSnapshot; playerId: string; token: string }>
+  >('join_room', { code, name, accessToken })
 }
 
 export function rejoinRoom(code: string, playerId: string, token: string) {

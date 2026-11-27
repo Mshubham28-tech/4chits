@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import SignInButtons from '../components/SignInButtons'
+import { useAuth } from '../lib/auth'
 import { joinRoom } from '../lib/socket'
 import { getPlayerName, setPlayerName } from '../lib/playerName'
 import { saveRoomIdentity } from '../lib/roomSession'
@@ -7,7 +9,10 @@ import { saveRoomIdentity } from '../lib/roomSession'
 export default function JoinRoomPage() {
   const [searchParams] = useSearchParams()
   const [code, setCode] = useState((searchParams.get('code') ?? '').toUpperCase())
-  const [name, setName] = useState(getPlayerName())
+  const auth = useAuth()
+  const signedIn = auth.profile !== null
+  const [guestName, setName] = useState(getPlayerName())
+  const name = signedIn ? auth.profile!.display_name : guestName
   const [isJoining, setIsJoining] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -23,7 +28,8 @@ export default function JoinRoomPage() {
     setPlayerName(trimmedName)
     setIsJoining(true)
     setError(null)
-    const result = await joinRoom(trimmed, trimmedName)
+    const token = signedIn ? await auth.getAccessToken() : null
+    const result = await joinRoom(trimmed, trimmedName, token ?? undefined)
     setIsJoining(false)
     if (!result.ok) {
       setError(result.error)
@@ -37,7 +43,14 @@ export default function JoinRoomPage() {
     <div className="app-shell">
       <div className="card" style={{ maxWidth: 420, width: '100%' }}>
         <h2>Join a room</h2>
-        <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
+        {signedIn ? (
+          <p style={{ color: '#6f6178' }}>
+            Playing as <strong>{name}</strong>
+          </p>
+        ) : (
+          <>
+            <SignInButtons />
+            <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
           Your name
         </label>
         <input
@@ -49,6 +62,8 @@ export default function JoinRoomPage() {
           maxLength={20}
           style={{ marginBottom: 16 }}
         />
+          </>
+        )}
 
         <label className="sr-only" htmlFor="roomCode">
           Room code

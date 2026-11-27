@@ -1,0 +1,23 @@
+.page-wrap { max-width: 640px; margin: 0 auto; padding: 72px 16px 32px; width: 100%; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; text-align: center; }
+.stat-grid div { background: var(--purple-100); border-radius: 12px; padding: 10px 4px; }
+.stat-grid b { display: block; font-size: 1.3rem; color: var(--purple-900); }
+.stat-grid span { font-size: 0.75rem; color: #6f6178; }
+.match-card { border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.match-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.85rem; color: #6f6178; }
+.match-head b { color: var(--ink); }
+.match-head b.won { color: #1b7a3a; }
+.match-players { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 0.85rem; }
+.match-players .me { font-weight: 800; color: var(--purple-600); }
+.lb-table { width: 100%; border-collapse: collapse; }
+.lb-table th, .lb-table td { padding: 8px 6px; text-align: right; border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+.lb-table th:nth-child(2), .lb-table td:nth-child(2) { text-align: left; }
+.lb-table th:first-child, .lb-table td:first-child { text-align: center; width: 2.5em; }
+.lb-table td.rank { font-weight: 800; color: var(--purple-600); }
+.lb-table td.pts { font-weight: 800; }
+.lb-table tr.me td { background: var(--purple-100); font-weight: 700; }
+.lb-player { display: inline-flex; align-items: center; gap: 8px; }
+.app-header { display: flex; align-items: center; justify-content: space-between; z-index: 30; }
+.app-header a { text-decoration: none; }
+.header-nav { display: flex; gap: 14px; align-items: center; font-size: 0.9rem; font-weight: 600; }
+.header-nav a { color: var(--purple-700); }

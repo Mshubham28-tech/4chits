@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import SignInButtons from '../components/SignInButtons'
+import { useAuth } from '../lib/auth'
 import { createRoom } from '../lib/socket'
 import { getPlayerName, setPlayerName } from '../lib/playerName'
 import { saveRoomIdentity } from '../lib/roomSession'
@@ -12,7 +14,10 @@ export default function CreateRoomPage() {
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
-  const [name, setName] = useState(getPlayerName())
+  const auth = useAuth()
+  const signedIn = auth.profile !== null
+  const [guestName, setName] = useState(getPlayerName())
+  const name = signedIn ? auth.profile!.display_name : guestName
 
   async function handleCreate() {
     const trimmedName = name.trim()
@@ -23,7 +28,8 @@ export default function CreateRoomPage() {
     setPlayerName(trimmedName)
     setIsCreating(true)
     setError(null)
-    const result = await createRoom(trimmedName, rounds)
+    const token = signedIn ? await auth.getAccessToken() : null
+    const result = await createRoom(trimmedName, rounds, token ?? undefined)
     setIsCreating(false)
     if (!result.ok) {
       setError(result.error)
@@ -37,7 +43,14 @@ export default function CreateRoomPage() {
     <div className="app-shell">
       <div className="card" style={{ maxWidth: 420, width: '100%' }}>
         <h2>Create a room</h2>
-        <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
+        {signedIn ? (
+          <p style={{ color: '#6f6178' }}>
+            Playing as <strong>{name}</strong>
+          </p>
+        ) : (
+          <>
+            <SignInButtons />
+            <label htmlFor="displayName" style={{ display: 'block', marginBottom: 6 }}>
           Your name
         </label>
         <input
@@ -49,6 +62,8 @@ export default function CreateRoomPage() {
           maxLength={20}
           style={{ marginBottom: 16 }}
         />
+          </>
+        )}
 
         <p style={{ fontWeight: 600, marginBottom: 8 }}>Rounds per match</p>
         <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>

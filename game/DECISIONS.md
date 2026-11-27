@@ -299,3 +299,15 @@ Leaderboard integrity (to decide in Stage B): count only completed 4-human match
 
 ### Stage A built (2026-11-28): motion graphics
 CSS-only (no animation library): chit deal-in at round start; 3D chit flip on every reveal; big phase announcements (Round N, Interrogation!, Time up!, Chor caught/escaped, Match over); timer ring that turns red + pulses in the last 10s; scores count up with a bump and a floating +points; picked/accused tile pulses; screen shake on a wrong judgement; confetti for a caught Chor and a won match; fade/slide entrances for prompts, pause banner and lobby players; attention pulse on the reveal button. All disabled for users with "reduce motion" on. Server now sends timerTotalMs (36 unit tests).
+
+---
+
+## Stage B decisions + build (2026-11-28)
+| Question | Decision |
+|---|---|
+| Leaderboard ranking | **Total points, all time** (rank 1 = most points) |
+| Which matches count | **Finished matches for signed-in players** (guests in the same match are not saved; matches that end early do not count) |
+| Profile | **Editable display name + photo from Google/Facebook**, stats (matches, wins, points, rank) and own match history. Email never shown. |
+
+**Architecture:** Supabase (free) holds sign-in (Google, Facebook), profiles, matches and the leaderboard (`game/supabase/schema.sql`, run once in the SQL editor, row-level-security on). The website signs in with Supabase directly; the game server verifies the Supabase access token when a player creates/joins a room (signed-in players always use their profile name; one account cannot hold two seats in a room) and saves finished matches with the service-role key (Render env vars `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; never in the repo). Without those env vars everyone is a guest and nothing changes. Server split into `server.ts` (startServer) + `index.ts`; tests: `node test-accounts.mjs` uses a fake account service.
+- Account deletion: `delete_my_account()` removes profile + login; past matches show "Deleted player".

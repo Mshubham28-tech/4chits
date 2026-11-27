@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { getPlayerName, setPlayerName } from '../lib/playerName'
+import { Link, useNavigate } from 'react-router-dom'
+import Avatar from '../components/Avatar'
 import RulesModal from '../components/RulesModal'
+import SignInButtons from '../components/SignInButtons'
+import { useAuth } from '../lib/auth'
+import { getPlayerName, setPlayerName } from '../lib/playerName'
 import { SERVER_URL } from '../lib/socket'
 import { useConnectionState } from '../lib/useConnectionState'
 
 export default function HomePage() {
-  const [name, setName] = useState(getPlayerName())
+  const auth = useAuth()
+  const [guestName, setGuestName] = useState(getPlayerName())
   const navigate = useNavigate()
   const connection = useConnectionState()
   // Budget safety gate: the server says whether it is accepting NEW rooms this month.
@@ -21,6 +25,8 @@ export default function HomePage() {
       .catch(() => {})
   }, [connection])
 
+  const signedIn = auth.profile !== null
+  const name = signedIn ? auth.profile!.display_name : guestName
   const canProceed = name.trim().length > 0 && connection === 'connected'
 
   function goTo(path: string) {
@@ -33,20 +39,36 @@ export default function HomePage() {
     <div className="app-shell">
       <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
         <h1 style={{ fontSize: '1.6rem' }}>4chits: Raja Mantri Chor Sipahi</h1>
-        <p style={{ color: '#6f6178' }}>Enter a display name to create or join a room.</p>
 
-        <label className="sr-only" htmlFor="displayName">
-          Display name
-        </label>
-        <input
-          id="displayName"
-          type="text"
-          placeholder="Your name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={20}
-          style={{ marginBottom: 16 }}
-        />
+        {signedIn ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center', marginBottom: 16 }}>
+            <Avatar url={auth.profile!.avatar_url} name={name} size={44} />
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontWeight: 700 }}>Hi, {name}!</div>
+              <Link to="/profile" style={{ fontSize: '0.85rem' }}>
+                My profile &amp; match history
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            <SignInButtons />
+            {auth.configured && <p style={{ color: '#6f6178', margin: '0 0 12px' }}>— or play as a guest —</p>}
+            {!auth.configured && <p style={{ color: '#6f6178' }}>Enter a display name to create or join a room.</p>}
+            <label className="sr-only" htmlFor="displayName">
+              Display name
+            </label>
+            <input
+              id="displayName"
+              type="text"
+              placeholder="Your name"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              maxLength={20}
+              style={{ marginBottom: 16 }}
+            />
+          </>
+        )}
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={!canProceed || !tableOpen} onClick={() => goTo('/create')}>
@@ -57,15 +79,22 @@ export default function HomePage() {
           </button>
         </div>
 
-        <button className="btn btn-ghost" style={{ marginTop: 16, padding: '8px 18px' }} onClick={() => setShowRules(true)}>
-          How to play
-        </button>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginTop: 16 }}>
+          <button className="btn btn-ghost" style={{ padding: '8px 18px' }} onClick={() => setShowRules(true)}>
+            How to play
+          </button>
+          {auth.configured && (
+            <Link to="/leaderboard" className="btn btn-ghost" style={{ padding: '8px 18px', textDecoration: 'none' }}>
+              Leaderboard
+            </Link>
+          )}
+        </div>
         {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
         {!tableOpen && (
           <p role="status" style={{ fontSize: '0.9rem', color: '#8a1c14', marginTop: 16, marginBottom: 0 }}>
-            The table is full for now — we’ve reached this month’s free limit. You can still join a friend’s room.
-            Please try creating one again soon!
+            The table is full for now — we’ve reached this month’s free limit. You can still join a friend’s room. Please
+            try creating one again soon!
           </p>
         )}
 

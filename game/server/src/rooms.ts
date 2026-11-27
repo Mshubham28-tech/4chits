@@ -12,6 +12,8 @@ export interface Player {
   isHost: boolean
   /** Current socket for this seat (server-side only, never sent to clients). Used to send private per-player game views. */
   socketId?: string
+  /** Supabase user id when the player is signed in; undefined for guests. */
+  userId?: string
 }
 
 export type RoomStatus = 'lobby' | 'playing'

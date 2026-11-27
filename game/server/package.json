@@ -10,6 +10,7 @@
     "test": "tsx --test src/game.test.ts src/usage.test.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "livekit-server-sdk": "^2.20.1",
