@@ -93,7 +93,7 @@ export function playTick() {
   tone(1000, 0, 0.04, 'square', 0.04)
 }
 
-/** The Sipahi must choose now. */
+/** The Mantri must choose now. */
 export function playGasp() {
   tone(700, 0, 0.25, 'triangle', 0.12, 250)
 }

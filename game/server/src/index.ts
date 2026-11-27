@@ -50,7 +50,8 @@ setInterval(() => rooms.sweepEmptyRooms(), 60_000)
 
 // Overridable via env only for integration testing (test-game.mjs); production uses the real values.
 const DURATIONS = {
-  revealMs: Number(process.env.REVEAL_MS_OVERRIDE) || DEFAULT_DURATIONS.revealMs,
+  rajaRevealMs: Number(process.env.REVEAL_MS_OVERRIDE) || DEFAULT_DURATIONS.rajaRevealMs,
+  mantriRevealMs: Number(process.env.REVEAL_MS_OVERRIDE) || DEFAULT_DURATIONS.mantriRevealMs,
   interrogationMs: Number(process.env.INTERROGATION_MS_OVERRIDE) || DEFAULT_DURATIONS.interrogationMs,
   graceMs: Number(process.env.GRACE_MS_OVERRIDE) || DEFAULT_DURATIONS.graceMs,
   resultMs: Number(process.env.RESULT_MS_OVERRIDE) || DEFAULT_DURATIONS.resultMs,
@@ -180,7 +181,7 @@ io.on('connection', (socket) => {
       if (!game) return ack({ ok: false, error: 'No game is running.' })
       const pid = joined.playerId
       if (payload?.type === 'reveal_raja') return ack(game.revealRaja(pid))
-      if (payload?.type === 'reveal_sipahi') return ack(game.revealSipahi(pid))
+      if (payload?.type === 'reveal_mantri') return ack(game.revealMantri(pid))
       if (payload?.type === 'accuse') return ack(game.accuse(pid, String(payload.targetId ?? '')))
       ack({ ok: false, error: 'Unknown action.' })
     },

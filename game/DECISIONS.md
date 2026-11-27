@@ -257,3 +257,18 @@ Scope: budget safety gate (must exist BEFORE the landing-page "Play now" link), 
 - **Tests:** `npm test` (30 unit tests) and `node test-gate.mjs` (admin protection, pause at 80%, existing rooms unaffected, owner raise/pause/resume).
 - **Icon:** purple tile with a gold-ended paper chit and "4" (`landing/favicon.svg`, `game/frontend/public/favicon.svg`) - first version, replaceable.
 - **Still to do before real public launch:** set LiveKit billing so it cannot auto-upgrade (check in LiveKit dashboard), and confirm usage numbers against the dashboard after the first real games.
+
+---
+
+## RULES CHANGE (owner, 2026-11-28) - supersedes the Phase 0 Round 2 "Sipahi guesses" rules above
+The owner confirmed the version they grew up with: the **Mantri** does the guessing (Variant A in Phase 0 notes). The Phase 0 research choice (Sipahi guesses) is therefore REPLACED. Current rules:
+
+1. 4 players, roles dealt randomly each round by the server (hidden roles never sent to other clients).
+2. **Raja** reveals (taps Reveal; **auto-reveals after 8s**). The Raja then "calls" the Mantri.
+3. **Mantri** reveals (taps Reveal; **auto-reveals after 10s**).
+4. **Interrogation: 90 seconds.** The Mantri questions the two still-hidden players (Sipahi and Chor, over video) and may pick the Chor at any time. If time runs out: **10-second grace**, then the server picks one of the two at random.
+5. Scoring: **Raja 1000 always.** **Mantri 800 base, +300 for a correct judgement, -300 for a wrong one** (so 1100 or 500). Correct: **Sipahi 500, Chor 0.** Wrong (Chor escaped, Sipahi blamed): **Sipahi 0, Chor 500.**
+6. Rounds 5/10/20 (host picks), scoreboard ~8s then auto-next, tie after the last round -> sudden-death rounds, disconnect handling - all unchanged.
+
+Owner answers that fixed the numbers: Mantri +300/-300 (recommended option); Sipahi/Chor same as before; interrogation timing 90s + 10s grace (owner typed this).
+Note: landing page copy (`landing/index.html`) says a right guess means "the Mantri keeps all 800 points" - slightly different from +300/-300; left as-is for the owner to decide.

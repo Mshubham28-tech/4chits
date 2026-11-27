@@ -60,15 +60,16 @@ try {
       const bad = cs.find((c) => c.view.myRole !== 'raja')
       assert.equal((await ack(bad.s, 'game_action', { type: 'reveal_raja' })).ok, false)
       await ack(by('raja').s, 'game_action', { type: 'reveal_raja' })
-    } else if (v.phase === 'reveal_sipahi') {
-      await ack(by('sipahi').s, 'game_action', { type: 'reveal_sipahi' })
+    } else if (v.phase === 'reveal_mantri') {
+      await ack(by('mantri').s, 'game_action', { type: 'reveal_mantri' })
     } else if (v.phase === 'interrogation') {
-      const sip = by('sipahi')
+      const man = by('mantri')
       if (!seenRounds.has(v.round)) {
         seenRounds.add(v.round)
         if (v.round === 1) {
-          // Raja's accuse attempt must fail; then drop Dev and check pause + rejoin.
+          // The Raja's and the Sipahi's judge attempts must fail; then drop Dev and check pause + rejoin.
           assert.equal((await ack(by('raja').s, 'game_action', { type: 'accuse', targetId: by('chor').id })).ok, false)
+          assert.equal((await ack(by('sipahi').s, 'game_action', { type: 'accuse', targetId: by('chor').id })).ok, false)
           const victim = cs[3]
           victim.s.disconnect()
           await sleep(200)
@@ -88,10 +89,9 @@ try {
           console.log('OK: pause on disconnect, resume on rejoin')
         }
       }
-      // accuse the Chor on odd rounds, the Mantri on even rounds
-      const target = by(v.round % 2 ? 'chor' : 'mantri')
-      const res = await ack(sip.s, 'game_action', { type: 'accuse', targetId: target.id })
-      if (res.ok) assert.ok(sip.view === sip.view)
+      // Mantri judges the Chor correctly on odd rounds, blames the Sipahi on even rounds
+      const target = by(v.round % 2 ? 'chor' : 'sipahi')
+      await ack(man.s, 'game_action', { type: 'accuse', targetId: target.id })
     }
     await sleep(50)
   }

@@ -17,7 +17,7 @@ import {
 import './game.css'
 
 const ROLE_LABEL: Record<Role, string> = { raja: 'Raja', mantri: 'Mantri', chor: 'Chor', sipahi: 'Sipahi' }
-const ROLE_POINTS: Record<Role, string> = { raja: '1000', mantri: '800', sipahi: '500 / 0', chor: '0 / 500' }
+const ROLE_POINTS: Record<Role, string> = { raja: '1000', mantri: '800 ± 300', sipahi: '500 / 0', chor: '0 / 500' }
 
 function useCountdown(view: GameView | null, offset: number) {
   const [, tick] = useState(0)
@@ -95,7 +95,7 @@ export default function GamePage() {
   const correct = view?.result?.correct
   useEffect(() => {
     if (!phase) return
-    if (phase === 'reveal_sipahi' || phase === 'interrogation') playFlip()
+    if (phase === 'reveal_mantri' || phase === 'interrogation') playFlip()
     else if (phase === 'accuse_grace') playGasp()
     else if (phase === 'round_result') (correct ? playCaught : playWrong)()
     else if (phase === 'match_over') playWin()
@@ -149,21 +149,23 @@ export default function GamePage() {
   const connectedOf = (id: string) => room.players.find((p) => p.id === id)?.connected ?? true
   const missing = room.players.filter((p) => !p.connected).map((p) => p.name)
   const me = view.myRole
-  const sipahiId = view.players.find((p) => p.role === 'sipahi')?.id
+  const mantriId = view.players.find((p) => p.role === 'mantri')?.id
   const isResult = phase === 'round_result' || phase === 'match_over'
 
   let prompt = ''
   if (phase === 'reveal_raja') prompt = me === 'raja' ? 'You are the Raja! Reveal your chit.' : 'Waiting for the Raja to reveal…'
-  else if (phase === 'reveal_sipahi')
-    prompt = me === 'sipahi' ? 'The Raja calls you, Sipahi! Reveal your chit.' : 'The Raja calls the Sipahi…'
+  else if (phase === 'reveal_mantri')
+    prompt = me === 'mantri' ? 'The Raja calls you, Mantri! Reveal your chit.' : 'The Raja calls the Mantri…'
   else if (phase === 'interrogation')
     prompt =
-      me === 'sipahi'
-        ? 'Question the two hidden players, then accuse the Chor.'
+      me === 'mantri'
+        ? 'Question the two hidden players, then pick the Chor.'
         : me === 'raja'
-          ? 'The Sipahi is questioning the Mantri and the Chor.'
-          : 'Convince the Sipahi you are NOT the Chor!'
-  else if (phase === 'accuse_grace') prompt = me === 'sipahi' ? 'Time’s up! Choose now!' : 'Time’s up! The Sipahi must choose…'
+          ? 'The Mantri is questioning the Sipahi and the Chor.'
+          : me === 'sipahi'
+            ? 'Prove to the Mantri that you are the Sipahi, not the Chor!'
+            : 'Convince the Mantri you are the Sipahi, not the Chor!'
+  else if (phase === 'accuse_grace') prompt = me === 'mantri' ? 'Time’s up! Choose now!' : 'Time’s up! The Mantri must choose…'
 
   return (
     <VideoProvider value={video}>
@@ -231,7 +233,7 @@ export default function GamePage() {
                     disabled={busy || view.paused}
                     onClick={() => act({ type: 'accuse', targetId: p.id })}
                   >
-                    Accuse {nameOf(p.id)}
+                    Pick {nameOf(p.id)} as the Chor
                   </button>
                 )}
               </div>
@@ -252,9 +254,9 @@ export default function GamePage() {
                 Reveal Raja
               </button>
             )}
-            {phase === 'reveal_sipahi' && me === 'sipahi' && (
-              <button className="btn btn-primary" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_sipahi' })}>
-                Reveal Sipahi
+            {phase === 'reveal_mantri' && me === 'mantri' && (
+              <button className="btn btn-primary" disabled={busy || view.paused} onClick={() => act({ type: 'reveal_mantri' })}>
+                Reveal Mantri
               </button>
             )}
           </>
@@ -262,11 +264,13 @@ export default function GamePage() {
 
         {phase === 'round_result' && view.result && (
           <>
-            <h2>{view.result.correct ? 'Chor caught!' : 'Wrong guess!'}</h2>
+            <h2>{view.result.correct ? 'Chor caught!' : 'Wrong judgement!'}</h2>
             <p>
-              {nameOf(sipahiId ?? '')} accused {nameOf(view.result.accusedId)} — they were the{' '}
+              {nameOf(mantriId ?? '')} picked {nameOf(view.result.accusedId)} — they were the{' '}
               <strong>{ROLE_LABEL[view.players.find((p) => p.id === view.result!.accusedId)!.role!]}</strong>.
-              {view.result.bonusToId && ` ${nameOf(view.result.bonusToId)} gets a +300 bonus for being falsely accused.`}
+              {view.result.mantriDelta > 0
+                ? ` ${nameOf(mantriId ?? '')} earns a +${view.result.mantriDelta} bonus for judging correctly.`
+                : ` ${nameOf(mantriId ?? '')} loses ${-view.result.mantriDelta} points for judging wrongly.`}
             </p>
             <p style={{ color: '#6f6178', margin: 0 }}>
               {seconds !== null ? `Next round in ${seconds}s…` : 'Next round starting…'}

@@ -1,22 +1,22 @@
 import { randomInt } from 'node:crypto'
 
-// Phase 3: the actual Raja Mantri Chor Sipahi game rules (DECISIONS.md Phase 0 Round 2).
+// The Raja Mantri Chor Sipahi game rules. 2026-11-28 owner change: the MANTRI guesses (not the Sipahi):
+// Raja reveals (8s) -> Mantri reveals (10s) -> 90s: Mantri questions the two hidden players (Sipahi, Chor) and picks the Chor (+10s grace).
 // This file is pure game logic - no sockets - so it can be unit-tested directly.
 
 export type Role = 'raja' | 'mantri' | 'chor' | 'sipahi'
 export const ROLES: Role[] = ['raja', 'mantri', 'chor', 'sipahi']
 
 export type Phase =
-  | 'reveal_raja' // Raja holds a secret chit and must reveal
-  | 'reveal_sipahi' // Raja revealed, "calls" Sipahi, who must reveal
-  | 'interrogation' // 60s: Sipahi questions Mantri + Chor, may accuse any time
-  | 'accuse_grace' // 60s ran out with no accusation: short grace to pick
+  | 'reveal_raja' // Raja holds a secret chit and must reveal (auto after 8s)
+  | 'reveal_mantri' // Raja revealed, "calls" the Mantri, who must reveal (auto after 10s)
+  | 'interrogation' // 90s: Mantri questions Sipahi + Chor, may accuse the Chor any time
+  | 'accuse_grace' // 90s ran out with no accusation: short grace to pick
   | 'round_result' // scores shown, next round auto-starts
   | 'match_over'
 
-// Scoring (Phase 0 Round 2): Raja 1000, Mantri 800 fixed. Correct guess:
-// Sipahi 500 / Chor 0. Wrong guess: Sipahi 0 / Chor 500, and the wrongly
-// accused Mantri gets +300.
+// Scoring: Raja always 1000. Mantri 800 base, +300 for a correct judgement, -300 for a wrong one.
+// Correct: Sipahi 500 / Chor 0. Wrong (Chor escaped, Sipahi blamed): Sipahi 0 / Chor 500.
 export const SCORES = {
   raja: 1000,
   mantri: 800,
@@ -24,14 +24,15 @@ export const SCORES = {
   sipahiWrong: 0,
   chorCaught: 0,
   chorEscaped: 500,
-  wronglyAccusedBonus: 300,
+  mantriCorrectBonus: 300,
+  mantriWrongPenalty: 300,
 } as const
 
 export interface RoundScore {
   scores: Record<string, number>
   correct: boolean
-  /** Mantri who got the wrongly-accused bonus, if any. */
-  bonusToId: string | null
+  /** Points added to (+) or taken from (-) the Mantri's 800 base for this judgement. */
+  mantriDelta: number
 }
 
 export function scoreRound(roleOf: Record<string, Role>, accusedId: string): RoundScore {
@@ -43,10 +44,10 @@ export function scoreRound(roleOf: Record<string, Role>, accusedId: string): Rou
   const correct = roleOf[accusedId] === 'chor'
   return {
     correct,
-    bonusToId: correct ? null : mantri,
+    mantriDelta: correct ? SCORES.mantriCorrectBonus : -SCORES.mantriWrongPenalty,
     scores: {
       [raja]: SCORES.raja,
-      [mantri]: SCORES.mantri + (correct ? 0 : SCORES.wronglyAccusedBonus),
+      [mantri]: SCORES.mantri + (correct ? SCORES.mantriCorrectBonus : -SCORES.mantriWrongPenalty),
       [sipahi]: correct ? SCORES.sipahiCorrect : SCORES.sipahiWrong,
       [chor]: correct ? SCORES.chorCaught : SCORES.chorEscaped,
     },
@@ -54,15 +55,17 @@ export function scoreRound(roleOf: Record<string, Role>, accusedId: string): Rou
 }
 
 export interface Durations {
-  revealMs: number // auto-reveal if Raja/Sipahi doesn't tap in time
+  rajaRevealMs: number // auto-reveal if the Raja doesn't tap in time
+  mantriRevealMs: number // same for the Mantri
   interrogationMs: number
   graceMs: number
   resultMs: number
 }
 
 export const DEFAULT_DURATIONS: Durations = {
-  revealMs: 20_000,
-  interrogationMs: 60_000, // Phase 0 decision
+  rajaRevealMs: 8_000, // owner rule
+  mantriRevealMs: 10_000, // owner rule
+  interrogationMs: 90_000, // owner rule (2026-11-28): 90s
   graceMs: 10_000, // Phase 3 decision
   resultMs: 8_000, // Phase 3 decision
 }
@@ -98,11 +101,11 @@ export interface GameView {
   paused: boolean
   remainingMs: number | null
   serverNow: number
-  /** Player ids the viewer may accuse right now (only the Sipahi, only during interrogation/grace). */
+  /** Player ids the viewer may accuse right now (only the Mantri, only during interrogation/grace). */
   canAccuse: string[]
-  /** Raja / Sipahi: does the viewer need to tap a reveal button right now? */
+  /** Raja / Mantri: does the viewer need to tap a reveal button right now? */
   mustReveal: boolean
-  result: { accusedId: string; correct: boolean; roundScores: Record<string, number>; bonusToId: string | null } | null
+  result: { accusedId: string; correct: boolean; roundScores: Record<string, number>; mantriDelta: number } | null
   winnerIds: string[] | null
   endedEarly: string | null
 }
@@ -202,7 +205,7 @@ export class Game {
     this.roleOf = Object.fromEntries(this.playerIds.map((id, i) => [id, roles[i]]))
     this.result = null
     this.phase = 'reveal_raja'
-    this.schedule(this.durations.revealMs, () => this.doRevealRaja())
+    this.schedule(this.durations.rajaRevealMs, () => this.doRevealRaja())
   }
 
   private idWithRole(role: Role): string {
@@ -210,17 +213,17 @@ export class Game {
   }
 
   private doRevealRaja() {
-    this.phase = 'reveal_sipahi'
-    this.schedule(this.durations.revealMs, () => this.doRevealSipahi())
+    this.phase = 'reveal_mantri'
+    this.schedule(this.durations.mantriRevealMs, () => this.doRevealMantri())
   }
 
-  private doRevealSipahi() {
+  private doRevealMantri() {
     this.phase = 'interrogation'
     this.schedule(this.durations.interrogationMs, () => {
       this.phase = 'accuse_grace'
       this.schedule(this.durations.graceMs, () => {
         // Grace ran out too: pick for them so the game can never stall.
-        const suspects = this.playerIds.filter((id) => this.roleOf[id] === 'mantri' || this.roleOf[id] === 'chor')
+        const suspects = this.playerIds.filter((id) => this.roleOf[id] === 'sipahi' || this.roleOf[id] === 'chor')
         this.finishRound(suspects[this.rand(suspects.length)])
       })
     })
@@ -280,13 +283,13 @@ export class Game {
     return { ok: true }
   }
 
-  revealSipahi(playerId: string): ActResult {
+  revealMantri(playerId: string): ActResult {
     const g = this.guard(playerId)
     if (g) return g
-    if (this.phase !== 'reveal_sipahi') return { ok: false, error: 'Not the time to reveal.' }
-    if (this.roleOf[playerId] !== 'sipahi') return { ok: false, error: 'Only the Sipahi can do that.' }
+    if (this.phase !== 'reveal_mantri') return { ok: false, error: 'Not the time to reveal.' }
+    if (this.roleOf[playerId] !== 'mantri') return { ok: false, error: 'Only the Mantri can do that.' }
     this.clearTimer()
-    this.doRevealSipahi()
+    this.doRevealMantri()
     this.onChange()
     return { ok: true }
   }
@@ -297,9 +300,9 @@ export class Game {
     if (this.phase !== 'interrogation' && this.phase !== 'accuse_grace') {
       return { ok: false, error: 'You can’t accuse right now.' }
     }
-    if (this.roleOf[playerId] !== 'sipahi') return { ok: false, error: 'Only the Sipahi can accuse.' }
+    if (this.roleOf[playerId] !== 'mantri') return { ok: false, error: 'Only the Mantri can judge.' }
     const targetRole = this.roleOf[targetId]
-    if (targetRole !== 'mantri' && targetRole !== 'chor') return { ok: false, error: 'Pick one of the two hidden players.' }
+    if (targetRole !== 'sipahi' && targetRole !== 'chor') return { ok: false, error: 'Pick one of the two hidden players.' }
     this.clearTimer()
     this.finishRound(targetId)
     this.onChange()
@@ -311,15 +314,15 @@ export class Game {
   viewFor(viewerId: string): GameView {
     const resultPhase = this.phase === 'round_result' || this.phase === 'match_over'
     const rajaRevealed = this.phase !== 'reveal_raja'
-    const sipahiRevealed = this.phase !== 'reveal_raja' && this.phase !== 'reveal_sipahi'
+    const mantriRevealed = this.phase !== 'reveal_raja' && this.phase !== 'reveal_mantri'
     const visible = (id: string) =>
       id === viewerId ||
       resultPhase ||
       (rajaRevealed && this.roleOf[id] === 'raja') ||
-      (sipahiRevealed && this.roleOf[id] === 'sipahi')
+      (mantriRevealed && this.roleOf[id] === 'mantri')
 
     const myRole = this.roleOf[viewerId]
-    const sipahiCanAccuse = myRole === 'sipahi' && (this.phase === 'interrogation' || this.phase === 'accuse_grace')
+    const mantriCanAccuse = myRole === 'mantri' && (this.phase === 'interrogation' || this.phase === 'accuse_grace')
 
     return {
       phase: this.phase,
@@ -336,17 +339,17 @@ export class Game {
       paused: this.paused,
       remainingMs: this.paused && this.timer ? this.timer.remaining : null,
       serverNow: Date.now(),
-      canAccuse: sipahiCanAccuse
-        ? this.playerIds.filter((id) => this.roleOf[id] === 'mantri' || this.roleOf[id] === 'chor')
+      canAccuse: mantriCanAccuse
+        ? this.playerIds.filter((id) => this.roleOf[id] === 'sipahi' || this.roleOf[id] === 'chor')
         : [],
       mustReveal:
-        (this.phase === 'reveal_raja' && myRole === 'raja') || (this.phase === 'reveal_sipahi' && myRole === 'sipahi'),
+        (this.phase === 'reveal_raja' && myRole === 'raja') || (this.phase === 'reveal_mantri' && myRole === 'mantri'),
       result: this.result
         ? {
             accusedId: this.result.accusedId,
             correct: this.result.correct,
             roundScores: this.result.scores,
-            bonusToId: this.result.bonusToId,
+            mantriDelta: this.result.mantriDelta,
           }
         : null,
       winnerIds: this.winnerIds,

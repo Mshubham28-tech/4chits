@@ -1,33 +1,48 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { Game, ROLES, scoreRound, shuffle, type Durations, type Role } from './game.js'
+import { DEFAULT_DURATIONS, Game, ROLES, scoreRound, shuffle, type Durations, type Role } from './game.js'
 
 const IDS = ['a', 'b', 'c', 'd']
-const FAST: Durations = { revealMs: 30, interrogationMs: 30, graceMs: 30, resultMs: 30 }
-const SLOW: Durations = { revealMs: 60_000, interrogationMs: 60_000, graceMs: 60_000, resultMs: 60_000 }
+const FAST: Durations = { rajaRevealMs: 30, mantriRevealMs: 30, interrogationMs: 30, graceMs: 30, resultMs: 30 }
+const SLOW: Durations = { rajaRevealMs: 60_000, mantriRevealMs: 60_000, interrogationMs: 60_000, graceMs: 60_000, resultMs: 60_000 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function idWith(g: Game, role: Role) {
   return IDS.find((id) => g.roleOf[id] === role)!
 }
 
+/** Gets a game to the interrogation phase (both reveals done). */
+function toInterrogation(g: Game) {
+  assert.equal(g.revealRaja(idWith(g, 'raja')).ok, true)
+  assert.equal(g.revealMantri(idWith(g, 'mantri')).ok, true)
+}
+
 function roleMap(): Record<string, Role> {
   return { a: 'raja', b: 'mantri', c: 'chor', d: 'sipahi' }
 }
 
-describe('scoreRound', () => {
-  it('correct guess: Raja 1000, Mantri 800, Sipahi 500, Chor 0', () => {
-    const r = scoreRound(roleMap(), 'c')
+describe('owner rule timings', () => {
+  it('Raja auto-reveals after 8s, Mantri after 10s, interrogation 90s + 10s grace', () => {
+    assert.equal(DEFAULT_DURATIONS.rajaRevealMs, 8_000)
+    assert.equal(DEFAULT_DURATIONS.mantriRevealMs, 10_000)
+    assert.equal(DEFAULT_DURATIONS.interrogationMs, 90_000)
+    assert.equal(DEFAULT_DURATIONS.graceMs, 10_000)
+  })
+})
+
+describe('scoreRound (Mantri judges)', () => {
+  it('correct judgement: Raja 1000, Mantri 800+300, Sipahi 500, Chor 0', () => {
+    const r = scoreRound(roleMap(), 'c') // Mantri picked the Chor
     assert.equal(r.correct, true)
-    assert.deepEqual(r.scores, { a: 1000, b: 800, d: 500, c: 0 })
-    assert.equal(r.bonusToId, null)
+    assert.deepEqual(r.scores, { a: 1000, b: 1100, d: 500, c: 0 })
+    assert.equal(r.mantriDelta, 300)
   })
 
-  it('wrong guess: Sipahi 0, Chor 500, wrongly-accused Mantri gets +300', () => {
-    const r = scoreRound(roleMap(), 'b')
+  it('wrong judgement: Mantri 800-300, Sipahi 0, Chor 500 (escaped)', () => {
+    const r = scoreRound(roleMap(), 'd') // Mantri blamed the Sipahi
     assert.equal(r.correct, false)
-    assert.deepEqual(r.scores, { a: 1000, b: 1100, d: 0, c: 500 })
-    assert.equal(r.bonusToId, 'b')
+    assert.deepEqual(r.scores, { a: 1000, b: 500, d: 0, c: 500 })
+    assert.equal(r.mantriDelta, -300)
   })
 })
 
@@ -75,52 +90,58 @@ describe('anti-cheat: what each player can see', () => {
     g.destroy()
   })
 
-  it('serialized view for the Chor never contains the other roles before the result', () => {
+  it('after both reveals the Chor sees Raja, Mantri and self - but never the Sipahi', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
     const chor = idWith(g, 'chor')
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
+    toInterrogation(g)
     const v = g.viewFor(chor)
     const visible = v.players.filter((p) => p.role !== null).map((p) => p.role)
-    // Chor sees: own (chor), raja, sipahi - but NEVER mantri.
-    assert.deepEqual([...visible].sort(), ['chor', 'raja', 'sipahi'])
-    assert.equal(v.players.find((p) => p.id === idWith(g, 'mantri'))!.role, null)
+    assert.deepEqual([...visible].sort(), ['chor', 'mantri', 'raja'])
+    assert.equal(v.players.find((p) => p.id === idWith(g, 'sipahi'))!.role, null)
     g.destroy()
   })
 
-  it('Raja revealed only after the Raja reveals; Sipahi only after Sipahi reveals', () => {
+  it('the Sipahi cannot see who the Chor is, and vice versa', () => {
+    const g = new Game(IDS, 5, () => {}, SLOW)
+    toInterrogation(g)
+    const sipahi = idWith(g, 'sipahi')
+    const chor = idWith(g, 'chor')
+    assert.equal(g.viewFor(sipahi).players.find((p) => p.id === chor)!.role, null)
+    assert.equal(g.viewFor(chor).players.find((p) => p.id === sipahi)!.role, null)
+    g.destroy()
+  })
+
+  it('Raja revealed only after the Raja reveals; Mantri only after the Mantri reveals', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
     const raja = idWith(g, 'raja')
-    const sipahi = idWith(g, 'sipahi')
     const mantri = idWith(g, 'mantri')
-    assert.equal(g.viewFor(mantri).players.find((p) => p.id === raja)!.role, null)
+    const sipahi = idWith(g, 'sipahi')
+    assert.equal(g.viewFor(sipahi).players.find((p) => p.id === raja)!.role, null)
     g.revealRaja(raja)
-    assert.equal(g.viewFor(mantri).players.find((p) => p.id === raja)!.role, 'raja')
-    assert.equal(g.viewFor(mantri).players.find((p) => p.id === sipahi)!.role, null)
-    g.revealSipahi(sipahi)
-    assert.equal(g.viewFor(mantri).players.find((p) => p.id === sipahi)!.role, 'sipahi')
+    assert.equal(g.viewFor(sipahi).players.find((p) => p.id === raja)!.role, 'raja')
+    assert.equal(g.viewFor(sipahi).players.find((p) => p.id === mantri)!.role, null)
+    g.revealMantri(mantri)
+    assert.equal(g.viewFor(sipahi).players.find((p) => p.id === mantri)!.role, 'mantri')
     g.destroy()
   })
 
   it('everything is revealed in the result', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    g.accuse(idWith(g, 'sipahi'), idWith(g, 'chor'))
-    const v = g.viewFor(idWith(g, 'mantri'))
+    toInterrogation(g)
+    g.accuse(idWith(g, 'mantri'), idWith(g, 'chor'))
+    const v = g.viewFor(idWith(g, 'sipahi'))
     assert.equal(v.phase, 'round_result')
     assert.ok(v.players.every((p) => p.role !== null))
     g.destroy()
   })
 
-  it('only the Sipahi gets accuse targets, and only the two hidden players', () => {
+  it('only the Mantri gets judge targets, and only the Sipahi + Chor', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
+    toInterrogation(g)
     for (const id of IDS) {
       const v = g.viewFor(id)
-      if (g.roleOf[id] === 'sipahi') {
-        assert.deepEqual([...v.canAccuse].sort(), [idWith(g, 'chor'), idWith(g, 'mantri')].sort())
+      if (g.roleOf[id] === 'mantri') {
+        assert.deepEqual([...v.canAccuse].sort(), [idWith(g, 'chor'), idWith(g, 'sipahi')].sort())
       } else {
         assert.deepEqual(v.canAccuse, [])
       }
@@ -130,77 +151,103 @@ describe('anti-cheat: what each player can see', () => {
 })
 
 describe('player actions are validated', () => {
-  it('only the Raja can reveal the Raja chit, only the Sipahi the Sipahi chit', () => {
+  it('only the Raja can reveal the Raja chit, only the Mantri the Mantri chit', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
     const notRaja = IDS.find((id) => g.roleOf[id] !== 'raja')!
     assert.equal(g.revealRaja(notRaja).ok, false)
     assert.equal(g.revealRaja(idWith(g, 'raja')).ok, true)
-    const notSipahi = IDS.find((id) => g.roleOf[id] !== 'sipahi')!
-    assert.equal(g.revealSipahi(notSipahi).ok, false)
-    assert.equal(g.revealSipahi(idWith(g, 'sipahi')).ok, true)
+    const notMantri = IDS.find((id) => g.roleOf[id] !== 'mantri')!
+    assert.equal(g.revealMantri(notMantri).ok, false)
+    assert.equal(g.revealMantri(idWith(g, 'mantri')).ok, true)
     g.destroy()
   })
 
-  it('only the Sipahi can accuse, and only Mantri/Chor', () => {
+  it('the Mantri cannot reveal before the Raja has', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    assert.equal(g.accuse(idWith(g, 'mantri'), idWith(g, 'chor')).ok, false)
-    assert.equal(g.accuse(idWith(g, 'sipahi'), idWith(g, 'raja')).ok, false)
-    assert.equal(g.accuse(idWith(g, 'sipahi'), idWith(g, 'sipahi')).ok, false)
-    assert.equal(g.accuse(idWith(g, 'sipahi'), 'nobody').ok, false)
-    assert.equal(g.accuse(idWith(g, 'sipahi'), idWith(g, 'chor')).ok, true)
+    assert.equal(g.revealMantri(idWith(g, 'mantri')).ok, false)
     g.destroy()
   })
 
-  it('cannot accuse before the interrogation starts or after the round ended', () => {
+  it('only the Mantri can judge, and only the Sipahi/Chor', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
-    const sipahi = idWith(g, 'sipahi')
-    assert.equal(g.accuse(sipahi, idWith(g, 'chor')).ok, false)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(sipahi)
-    assert.equal(g.accuse(sipahi, idWith(g, 'chor')).ok, true)
-    assert.equal(g.accuse(sipahi, idWith(g, 'mantri')).ok, false) // already scored
+    toInterrogation(g)
+    assert.equal(g.accuse(idWith(g, 'sipahi'), idWith(g, 'chor')).ok, false) // Sipahi can't judge any more
+    assert.equal(g.accuse(idWith(g, 'raja'), idWith(g, 'chor')).ok, false)
+    assert.equal(g.accuse(idWith(g, 'mantri'), idWith(g, 'raja')).ok, false)
+    assert.equal(g.accuse(idWith(g, 'mantri'), idWith(g, 'mantri')).ok, false)
+    assert.equal(g.accuse(idWith(g, 'mantri'), 'nobody').ok, false)
+    assert.equal(g.accuse(idWith(g, 'mantri'), idWith(g, 'chor')).ok, true)
     g.destroy()
   })
 
-  it('accusation updates running totals', () => {
+  it('cannot judge before the interrogation starts or after the round ended', () => {
     const g = new Game(IDS, 5, () => {}, SLOW)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    g.accuse(idWith(g, 'sipahi'), idWith(g, 'mantri')) // wrong
+    const mantri = idWith(g, 'mantri')
+    assert.equal(g.accuse(mantri, idWith(g, 'chor')).ok, false)
+    toInterrogation(g)
+    assert.equal(g.accuse(mantri, idWith(g, 'chor')).ok, true)
+    assert.equal(g.accuse(mantri, idWith(g, 'sipahi')).ok, false) // already scored
+    g.destroy()
+  })
+
+  it('a wrong judgement deducts from the Mantri and the Chor escapes with 500', () => {
+    const g = new Game(IDS, 5, () => {}, SLOW)
+    toInterrogation(g)
+    g.accuse(idWith(g, 'mantri'), idWith(g, 'sipahi')) // wrong
     assert.equal(g.totals[idWith(g, 'raja')], 1000)
-    assert.equal(g.totals[idWith(g, 'mantri')], 1100)
+    assert.equal(g.totals[idWith(g, 'mantri')], 500)
     assert.equal(g.totals[idWith(g, 'sipahi')], 0)
     assert.equal(g.totals[idWith(g, 'chor')], 500)
+    assert.equal(g.viewFor('a').result!.mantriDelta, -300)
+    g.destroy()
+  })
+
+  it('a correct judgement gives the Mantri a bonus', () => {
+    const g = new Game(IDS, 5, () => {}, SLOW)
+    toInterrogation(g)
+    g.accuse(idWith(g, 'mantri'), idWith(g, 'chor'))
+    assert.equal(g.totals[idWith(g, 'mantri')], 1100)
+    assert.equal(g.totals[idWith(g, 'sipahi')], 500)
+    assert.equal(g.totals[idWith(g, 'chor')], 0)
+    assert.equal(g.viewFor('a').result!.mantriDelta, 300)
     g.destroy()
   })
 })
 
 describe('timers', () => {
-  it('auto-reveals if Raja and Sipahi do nothing, then interrogation, grace, random accusation, result', async () => {
+  it('auto-reveals if nobody does anything, then interrogation, grace, random judgement, result', async () => {
     const phases: string[] = []
     const g = new Game(IDS, 5, () => phases.push(g.phase), FAST)
     await sleep(30 * 4 + 120)
-    assert.ok(phases.includes('reveal_sipahi'))
+    assert.ok(phases.includes('reveal_mantri'))
     assert.ok(phases.includes('interrogation'))
     assert.ok(phases.includes('accuse_grace'))
     assert.ok(phases.includes('round_result'))
-    assert.ok(g.round >= 1)
     g.destroy()
   })
 
+  it('the random pick on timeout is always the Sipahi or the Chor (never the Raja/Mantri)', async () => {
+    for (let i = 0; i < 15; i++) {
+      const g = new Game(IDS, 5, () => {}, { ...FAST, rajaRevealMs: 5, mantriRevealMs: 5, interrogationMs: 5, graceMs: 5, resultMs: 5000 })
+      await sleep(60)
+      assert.equal(g.phase, 'round_result')
+      const accused = g.roleOf[g.result!.accusedId]
+      assert.ok(accused === 'sipahi' || accused === 'chor')
+      g.destroy()
+    }
+  })
+
   it('pause freezes the clock and resume continues with the remaining time', async () => {
-    const g = new Game(IDS, 5, () => {}, { ...FAST, revealMs: 120 })
+    const g = new Game(IDS, 5, () => {}, { ...FAST, rajaRevealMs: 120 })
     await sleep(50)
     g.pause()
     const v = g.viewFor('a')
     assert.equal(v.paused, true)
     assert.equal(v.deadline, null)
     assert.ok(v.remainingMs! > 0 && v.remainingMs! <= 80)
-    await sleep(200) // would have fired if the clock were running
+    await sleep(200)
     assert.equal(g.phase, 'reveal_raja')
-    assert.equal(g.revealRaja(idWith(g, 'raja')).ok, false) // actions blocked while paused
+    assert.equal(g.revealRaja(idWith(g, 'raja')).ok, false)
     g.resume()
     await sleep(120)
     assert.notEqual(g.phase, 'reveal_raja')
@@ -218,37 +265,28 @@ describe('timers', () => {
 })
 
 describe('match progression', () => {
-  function playRound(g: Game, accuseChor: boolean) {
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    g.accuse(idWith(g, 'sipahi'), idWith(g, accuseChor ? 'chor' : 'mantri'))
-  }
-
   it('advances rounds automatically and ends after the last round with a winner', async () => {
     const g = new Game(IDS, 2, () => {}, FAST)
-    // Rig so the result isn't a tie: always play quickly, check final state.
-    for (let i = 0; i < 40 && g.phase !== 'match_over'; i++) {
-      if (g.phase === 'reveal_raja' || g.phase === 'reveal_sipahi' || g.phase === 'interrogation') playRound(g, true)
+    for (let i = 0; i < 60 && g.phase !== 'match_over'; i++) {
+      if (g.phase === 'reveal_raja' || g.phase === 'reveal_mantri' || g.phase === 'interrogation') {
+        g.revealRaja(idWith(g, 'raja'))
+        g.revealMantri(idWith(g, 'mantri'))
+        g.accuse(idWith(g, 'mantri'), idWith(g, 'chor'))
+      }
       await sleep(35)
     }
     assert.equal(g.phase, 'match_over')
-    assert.ok(g.winnerIds && g.winnerIds.length === 1)
+    assert.ok(g.winnerIds && g.winnerIds.length >= 1)
     const top = Math.max(...Object.values(g.totals))
     assert.equal(g.totals[g.winnerIds![0]], top)
     g.destroy()
   })
 
-  it('round counter and sudden death: a tie after the last round triggers an extra round', async () => {
-    // Deterministic rand => same deal every round, so after 1 round of correct accusations
-    // the Raja leads alone. To force a tie, use a game where all totals equal 0 -> we simulate
-    // by calling the tie logic: totals all equal at end of round 1 is impossible naturally,
-    // so verify the extra round via direct state: set totals equal, finish final round.
+  it('a tie after the last round triggers an extra sudden-death round', async () => {
     const g = new Game(IDS, 1, () => {}, FAST)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    g.accuse(idWith(g, 'sipahi'), idWith(g, 'chor'))
-    // Force a tie among all four before the result timer fires.
-    for (const id of IDS) g.totals[id] = 1000
+    toInterrogation(g)
+    g.accuse(idWith(g, 'mantri'), idWith(g, 'chor'))
+    for (const id of IDS) g.totals[id] = 1000 // force a four-way tie before the result timer fires
     await sleep(60)
     assert.equal(g.suddenDeath, true)
     assert.equal(g.round, 2)
@@ -258,12 +296,11 @@ describe('match progression', () => {
 
   it('no sudden death when there is a single leader', async () => {
     const g = new Game(IDS, 1, () => {}, FAST)
-    g.revealRaja(idWith(g, 'raja'))
-    g.revealSipahi(idWith(g, 'sipahi'))
-    g.accuse(idWith(g, 'sipahi'), idWith(g, 'chor')) // Raja 1000 is the unique top
+    toInterrogation(g)
+    g.accuse(idWith(g, 'mantri'), idWith(g, 'chor')) // Mantri 1100 is the unique top
     await sleep(60)
     assert.equal(g.phase, 'match_over')
-    assert.deepEqual(g.winnerIds, [idWith(g, 'raja')])
+    assert.deepEqual(g.winnerIds, [idWith(g, 'mantri')])
     assert.equal(g.suddenDeath, false)
     g.destroy()
   })

@@ -96,7 +96,7 @@ export function leaveRoom() {
 // ---- Phase 3: gameplay ----
 
 export type Role = 'raja' | 'mantri' | 'chor' | 'sipahi'
-export type Phase = 'reveal_raja' | 'reveal_sipahi' | 'interrogation' | 'accuse_grace' | 'round_result' | 'match_over'
+export type Phase = 'reveal_raja' | 'reveal_mantri' | 'interrogation' | 'accuse_grace' | 'round_result' | 'match_over'
 
 export interface GameView {
   phase: Phase
@@ -111,7 +111,7 @@ export interface GameView {
   serverNow: number
   canAccuse: string[]
   mustReveal: boolean
-  result: { accusedId: string; correct: boolean; roundScores: Record<string, number>; bonusToId: string | null } | null
+  result: { accusedId: string; correct: boolean; roundScores: Record<string, number>; mantriDelta: number } | null
   winnerIds: string[] | null
   endedEarly: string | null
 }
@@ -120,7 +120,7 @@ export function getVideoToken() {
   return emitAck<Record<string, never>, AckResult<{ url: string; token: string }>>('get_video_token', {})
 }
 
-export type GameAction = { type: 'reveal_raja' } | { type: 'reveal_sipahi' } | { type: 'accuse'; targetId: string }
+export type GameAction = { type: 'reveal_raja' } | { type: 'reveal_mantri' } | { type: 'accuse'; targetId: string }
 
 export function sendGameAction(action: GameAction) {
   return emitAck<GameAction, AckResult<Record<string, never>>>('game_action', action)
