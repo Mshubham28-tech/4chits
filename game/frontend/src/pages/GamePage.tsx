@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import PlayerVideo from '../components/PlayerVideo'
+import RulesModal from '../components/RulesModal'
 import VideoBar from '../components/VideoBar'
 import { useVideoSession, VideoProvider } from '../lib/video'
 import { clearRoomIdentity, getRoomIdentity } from '../lib/roomSession'
 import { isMuted, playCaught, playFlip, playGasp, playTick, playWin, playWrong, setMuted } from '../lib/sfx'
 import {
+  playAgain,
   rejoinRoom,
   sendGameAction,
   socket,
@@ -88,6 +90,7 @@ export default function GamePage() {
   const seconds = useCountdown(view, offset.current)
   const video = useVideoSession(myId !== null)
   const [muted, setMutedState] = useState(isMuted())
+  const [showRules, setShowRules] = useState(false)
 
   // Sound effects: react to what changed in the game, never to every re-render.
   const phase = view?.phase
@@ -110,7 +113,7 @@ export default function GamePage() {
   const { leave: leaveVideo } = video
   useEffect(() => {
     if (phase !== 'match_over') return
-    const t = setTimeout(leaveVideo, 20_000)
+    const t = setTimeout(leaveVideo, 60_000) // long enough to chat and press Play again
     return () => clearTimeout(t)
   }, [phase, leaveVideo])
 
@@ -150,6 +153,7 @@ export default function GamePage() {
   const missing = room.players.filter((p) => !p.connected).map((p) => p.name)
   const me = view.myRole
   const mantriId = view.players.find((p) => p.role === 'mantri')?.id
+  const iAmHost = room.players.find((p) => p.id === myId)?.isHost ?? false
   const isResult = phase === 'round_result' || phase === 'match_over'
 
   let prompt = ''
@@ -175,6 +179,9 @@ export default function GamePage() {
           Round {view.round}
           {view.suddenDeath ? <span className="badge">Sudden death</span> : ` of ${view.totalRounds}`}
         </div>
+        <button className="btn btn-ghost" style={{ padding: '6px 14px', fontSize: '0.85rem' }} onClick={() => setShowRules(true)}>
+          Rules
+        </button>
         <button
           className="btn btn-ghost"
           style={{ padding: '6px 14px', fontSize: '0.85rem' }}
@@ -191,6 +198,7 @@ export default function GamePage() {
       </div>
 
       <VideoBar />
+      {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
       {view.paused && (
         <div className="banner warn">
@@ -307,15 +315,36 @@ export default function GamePage() {
                   ))}
               </tbody>
             </table>
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                clearRoomIdentity(roomCode)
-                navigate('/')
-              }}
-            >
-              Back to home
-            </button>
+            {!view.endedEarly &&
+              (iAmHost ? (
+                <button
+                  className="btn btn-primary"
+                  style={{ marginBottom: 12 }}
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true)
+                    setError(null)
+                    const r = await playAgain()
+                    setBusy(false)
+                    if (!r.ok) setError(r.error)
+                  }}
+                >
+                  Play again
+                </button>
+              ) : (
+                <p style={{ color: '#6f6178' }}>Waiting for the host to start another match…</p>
+              ))}
+            <div>
+              <button
+                className="btn btn-ghost"
+                onClick={() => {
+                  clearRoomIdentity(roomCode)
+                  navigate('/')
+                }}
+              >
+                Back to home
+              </button>
+            </div>
           </>
         )}
 

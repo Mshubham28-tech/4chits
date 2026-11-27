@@ -102,6 +102,19 @@ try {
   assert.ok(f.players.every((p) => p.role), 'roles revealed at the end')
   console.log('OK: full match finished. rounds played:', f.round, 'sudden death:', f.suddenDeath, 'scores:', f.players.map((p) => p.score))
 
+  // Play again: only the host, only after a finished match; resets scores and starts a new match.
+  assert.equal((await ack(cs[1].s, 'play_again', {})).ok, false, 'non-host cannot restart')
+  assert.ok((await ack(cs[0].s, 'play_again', {})).ok, 'host can play again')
+  await sleep(150)
+  for (const c of cs) {
+    assert.equal(c.view.phase, 'reveal_raja')
+    assert.equal(c.view.round, 1)
+    assert.ok(c.view.players.every((p) => p.score === 0), 'scores reset')
+    assert.equal(c.view.players.filter((p) => p.role).length, 1, 'roles private again')
+  }
+  assert.equal((await ack(cs[0].s, 'play_again', {})).ok, false, 'cannot restart a match in progress')
+  console.log('OK: play again')
+
   // Early end: new room, start, one player leaves for real.
   const a = client('A'), b = client('B'), c = client('C'), d = client('D')
   await sleep(300)
@@ -112,6 +125,7 @@ try {
   await sleep(200)
   assert.equal(a.view.phase, 'match_over')
   assert.ok(a.view.endedEarly)
+  assert.equal((await ack(a.s, 'play_again', {})).ok, false, 'no rematch after an early end')
   console.log('OK: match ends when a player leaves')
   console.log('ALL GAME INTEGRATION TESTS PASSED')
 } catch (e) {

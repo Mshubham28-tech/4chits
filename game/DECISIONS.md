@@ -274,3 +274,5 @@ Owner answers that fixed the numbers: Mantri +300/-300 (recommended option); Sip
 Note: landing page copy (`landing/index.html`) says a right guess means "the Mantri keeps all 800 points" - slightly different from +300/-300; left as-is for the owner to decide.
 
 **Rules change confirmed working live (owner-tested 2026-11-28).** Phases 0-3 and 5 are done; remaining before public launch: owner sets ADMIN_KEY + checks LiveKit billing, 4-friend beta, then flip PLAY_NOW_ENABLED.
+
+**Added (2026-11-28):** host-only "Play again" after a finished match (same 4 players, scores reset; not offered after an early end), and a "How to play" rules panel on the home page and in-game ("Rules" button). Video now auto-leaves 60s after match end (was 20s) so players have time to press Play again.

@@ -1,0 +1,8 @@
+.rules-backdrop { position: fixed; inset: 0; background: rgba(29, 22, 38, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.rules-card { text-align: left; max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto; }
+.rules-card ol { padding-left: 20px; margin: 0 0 1em; }
+.rules-card li { margin-bottom: 6px; }
+.rules-card h3 { margin-top: 1em; }
+.rules-table { width: 100%; border-collapse: collapse; margin-bottom: 1em; }
+.rules-table th, .rules-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+.rules-table td:first-child { font-weight: 700; }

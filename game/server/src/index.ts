@@ -172,6 +172,21 @@ io.on('connection', (socket) => {
 
   socket.on('video_left', () => meter.endVideo(socket.id))
 
+  // After a finished match the host can start a fresh one with the same 4 players (same rounds setting).
+  socket.on('play_again', (_payload: unknown, ack: (res: unknown) => void) => {
+    if (!joined) return ack({ ok: false, error: 'You’re not in a room.' })
+    const room = rooms.getRoom(joined.code)
+    const me = room?.players.get(joined.playerId)
+    if (!room || !me?.isHost) return ack({ ok: false, error: 'Only the host can start another match.' })
+    const old = room.game
+    if (!old || old.phase !== 'match_over' || old.endedEarly) return ack({ ok: false, error: 'Can’t start another match right now.' })
+    if (![...room.players.values()].every((p) => p.connected)) return ack({ ok: false, error: 'Waiting for everyone to be connected.' })
+    old.destroy()
+    room.game = new Game([...room.players.keys()], room.rounds, () => broadcastGame(room), DURATIONS)
+    broadcastGame(room)
+    ack({ ok: true })
+  })
+
   // Phase 3: the three things a player can do in a round.
   socket.on(
     'game_action',

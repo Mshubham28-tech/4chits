@@ -116,6 +116,10 @@ export interface GameView {
   endedEarly: string | null
 }
 
+export function playAgain() {
+  return emitAck<Record<string, never>, AckResult<Record<string, never>>>('play_again', {})
+}
+
 export function getVideoToken() {
   return emitAck<Record<string, never>, AckResult<{ url: string; token: string }>>('get_video_token', {})
 }

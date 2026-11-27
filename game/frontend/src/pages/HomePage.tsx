@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getPlayerName, setPlayerName } from '../lib/playerName'
+import RulesModal from '../components/RulesModal'
 import { SERVER_URL } from '../lib/socket'
 import { useConnectionState } from '../lib/useConnectionState'
 
@@ -10,6 +11,7 @@ export default function HomePage() {
   const connection = useConnectionState()
   // Budget safety gate: the server says whether it is accepting NEW rooms this month.
   const [tableOpen, setTableOpen] = useState(true)
+  const [showRules, setShowRules] = useState(false)
 
   useEffect(() => {
     if (connection !== 'connected') return
@@ -54,6 +56,11 @@ export default function HomePage() {
             Join a room
           </button>
         </div>
+
+        <button className="btn btn-ghost" style={{ marginTop: 16, padding: '8px 18px' }} onClick={() => setShowRules(true)}>
+          How to play
+        </button>
+        {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
         {!tableOpen && (
           <p role="status" style={{ fontSize: '0.9rem', color: '#8a1c14', marginTop: 16, marginBottom: 0 }}>
