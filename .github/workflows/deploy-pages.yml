@@ -65,6 +65,10 @@ jobs:
           cp -r landing/. site/
           mkdir -p site/play
           cp -r "${FRONTEND_DIR}/dist/." site/play/
+          # SPA deep-link fix: GitHub Pages serves 404.html for any path with no
+          # real file (e.g. /play/join?code=XXXX, /play/lobby/XXXX). Using the
+          # game's index.html as 404.html lets React Router handle those URLs.
+          cp site/play/index.html site/404.html
 
       - name: Upload combined site as Pages artifact
         uses: actions/upload-pages-artifact@v3
