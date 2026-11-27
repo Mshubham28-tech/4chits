@@ -272,3 +272,5 @@ The owner confirmed the version they grew up with: the **Mantri** does the guess
 
 Owner answers that fixed the numbers: Mantri +300/-300 (recommended option); Sipahi/Chor same as before; interrogation timing 90s + 10s grace (owner typed this).
 Note: landing page copy (`landing/index.html`) says a right guess means "the Mantri keeps all 800 points" - slightly different from +300/-300; left as-is for the owner to decide.
+
+**Rules change confirmed working live (owner-tested 2026-11-28).** Phases 0-3 and 5 are done; remaining before public launch: owner sets ADMIN_KEY + checks LiveKit billing, 4-friend beta, then flip PLAY_NOW_ENABLED.
